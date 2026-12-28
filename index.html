@@ -42,7 +42,7 @@ h1,h2,h3{font-family:var(--fd);font-weight:700;letter-spacing:.02em;margin:0;tex
 
 <style>
 #app{min-height:100%;display:flex;flex-direction:column}
-.desk .top{padding-left:86px;-webkit-app-region:drag;app-region:drag;min-height:36px}.desk .top button,.desk .top a{-webkit-app-region:no-drag;app-region:no-drag}
+.desk .top{padding-left:86px;-webkit-app-region:drag;app-region:drag;min-height:36px;position:sticky;top:0;z-index:30}.desk .top button,.desk .top a{-webkit-app-region:no-drag;app-region:no-drag}
 .top{display:flex;align-items:center;gap:12px;padding:4px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
 .top h1{font-size:17px;flex:1}
 .ver{font-family:inherit;font-size:12px;font-weight:500;color:var(--mute);margin-left:6px;letter-spacing:0}
@@ -334,8 +334,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.36.0";
+const APP_VERSION = "0.36.1";
 const CHANGES = [
+  ["0.36.1","Fix: in the desktop app, scrolling the game screen slid the team tabs and the Recent plays / Team stats tabs under the window's drag strip, which swallowed their clicks. The title bar now stays put at the top, so nothing clickable can end up under it."],
   ["0.36.0","New penalty: intentional grounding. It is a loss of down, and you type the yards lost in the Yards box (it starts at 10). Pass plays only."],
   ["0.35.0","Express now shows whether the ball is on your own side or the opponent's side of midfield. When the cards call the defense and you call the offense, pressing Run or Pass flips the cards and opens the play form with the card call already in it."],
   ["0.34.0","The arrow on the field is gone; the arrow next to the score stays. Play dialogs now show where the ball is (for example Ball on own 35) at the top, next to the play name."],
