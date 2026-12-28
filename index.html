@@ -87,7 +87,8 @@ th{color:var(--mute);font-weight:500;background:var(--panel2)}
 .lgdrop{border:1.5px dashed var(--line,#9aa3ad);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--mut,#6b7480);cursor:pointer;outline:none}.lgdrop:focus,.lgdrop.over{border-color:#b36b00;background:rgba(179,107,0,.1);color:inherit}
 .sc .pts{font-family:var(--fd);font-size:52px;font-weight:700;line-height:1}
 .sc .nm{font-family:var(--fd);font-size:16px;letter-spacing:.04em;padding:2px 7px;border-radius:3px;color:#fff;flex:none}
-.los-tag{float:right;font-size:.62em;font-weight:600;color:var(--muted,#667);background:var(--panel2,rgba(128,128,128,.14));border-radius:999px;padding:3px 10px;margin-top:3px}
+.los-wrap{float:right;display:inline-flex;gap:6px;margin-top:3px}
+.los-tag{font-size:.62em;font-weight:600;color:var(--muted,#667);background:var(--panel2,rgba(128,128,128,.14));border-radius:999px;padding:3px 10px}
 .ball{flex:none;width:20px;height:12px;background:var(--accent);clip-path:polygon(0 32%,56% 32%,56% 0,100% 50%,56% 100%,56% 68%,0 68%);visibility:hidden}
 .ball.on{visibility:visible}.ball.l{transform:scaleX(-1)}
 .mid{text-align:center}
@@ -334,8 +335,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.36.1";
+const APP_VERSION = "0.37.0";
 const CHANGES = [
+  ["0.37.0","Play dialogs now also show the down and distance (for example 2nd & 7) next to where the ball is."],
   ["0.36.1","Fix: in the desktop app, scrolling the game screen slid the team tabs and the Recent plays / Team stats tabs under the window's drag strip, which swallowed their clicks. The title bar now stays put at the top, so nothing clickable can end up under it."],
   ["0.36.0","New penalty: intentional grounding. It is a loss of down, and you type the yards lost in the Yards box (it starts at 10). Pass plays only."],
   ["0.35.0","Express now shows whether the ball is on your own side or the opponent's side of midfield. When the cards call the defense and you call the offense, pressing Run or Pass flips the cards and opens the play form with the card call already in it."],
@@ -1914,7 +1916,7 @@ function wireSecs(kind,flags){
 function losTag(){
   const g=G; if(!g||g.pending||g.final||!(g.ball>=0)||!g.poss) return "";
   const b=Math.round(g.ball), t=b===50?"50":b<50?"own "+b:"opp "+(100-b);
-  return `<span class="los-tag">Ball on ${t}</span>`;
+  return `<span class="los-wrap"><span class="los-tag">${esc(downText(g))}</span><span class="los-tag">Ball on ${t}</span></span>`;
 }
 function formShell(title,body,hint){
   return `<form method="dialog" novalidate><h2>${title}${losTag()}</h2>${body}<p class="err" role="alert"></p>${hint?`<p class="hint">${hint}</p>`:""}
