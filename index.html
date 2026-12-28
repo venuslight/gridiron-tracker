@@ -333,8 +333,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.34.0";
+const APP_VERSION = "0.35.0";
 const CHANGES = [
+  ["0.35.0","Express now shows whether the ball is on your own side or the opponent's side of midfield. When the cards call the defense and you call the offense, pressing Run or Pass flips the cards and opens the play form with the card call already in it."],
   ["0.34.0","The arrow on the field is gone; the arrow next to the score stays. Play dialogs now show where the ball is (for example Ball on own 35) at the top, next to the play name."],
   ["0.33.0","Box score: team logos and names in the line score are left-aligned. In games that mix Express and full detail, team totals show only the Express-style stats (zones, runs and passes, and so on) and the individual stats from full-detail plays stay in the player sections."],
   ["0.32.0","Two new penalties from the game book: offensive pass interference (10 yards, loss of down) and defensive pass interference (spot of foul, automatic first down). Picking one sets loss of down or the foul spot for you. They are listed for pass plays only."],
@@ -463,6 +464,15 @@ function facSides(g,f){
   return {off:false,def:false};
 }
 const facDice = () => ({b:1+Math.floor(Math.random()*6),w:1+Math.floor(Math.random()*6),g:1+Math.floor(Math.random()*20),dw:1+Math.floor(Math.random()*6)});
+/* Run or Pass pressed while the cards call the defense and you call the offense: flip the cards now, then open the play form with the defense call in it. */
+function playOpen(k){
+  const g=G;
+  if((k==="run"||k==="pass")&&!g.express&&!g.pending&&!g.final){
+    const f=g.fac;
+    if(f&&f.mode!=="off"&&!f.cur){ const sd=facSides(g,f); if(sd.def&&!sd.off){ facFlip({kind:k}); if(f.cur&&!dlg.open) openForm(k); return; } }
+  }
+  openForm(k);
+}
 function facFlip(opts){
   opts=opts||{};
   const g=G; const f=facInit(g); if(f.mode==="off") return;
@@ -488,7 +498,8 @@ function facFlip(opts){
     if(toGoal<=20&&oc==="LONG PASS"){ oc="MEDIUM PASS"; notes.push("Inside the 20, a long pass becomes a medium pass."); }
     if(toGoal<=10&&(oc==="LONG PASS"||oc==="MEDIUM PASS")){ oc="SHORT PASS"; notes.push("Inside the 10, long and medium passes become short passes."); }
     if(dc==="SAFE DEFENSE"&&toGoal<=10){
-      if(oc){ dc=isPassCall(oc)?"PASS DEFENSE":"RUN DEFENSE"; notes.push("Inside the 10, safe defense becomes "+dc.toLowerCase()+" to match the offense's call."); }
+      const known=oc||(opts.kind==="pass"?"PASS":opts.kind==="run"?"RUN":"");
+      if(known){ dc=isPassCall(known)?"PASS DEFENSE":"RUN DEFENSE"; notes.push("Inside the 10, safe defense becomes "+dc.toLowerCase()+" to match the offense's call."); }
       else notes.push("Inside the 10, safe defense becomes pass defense against a pass or run defense against a run."); }
     f.cur={off:oc,def:dc,sit,notes,dice:prev?prev.dice:facDice(),aud:(prev?prev.aud:0)+(prev?1:0),team:off,extra:prev?prev.extra:[]};
     if(oc==="TRICK PLAY") f.trick[off]=true;
@@ -1680,7 +1691,7 @@ function xXpHtml(g){
 }
 function xSit(g){
   const z=xZone(g);
-  return `<div class="sit"><div><span>DOWN</span> <b>${xDownText(g)}</b></div><div><span>BALL ON</span> <b>${esc(zlabel(g,g.poss,z))}</b></div><div><span>THIS DRIVE</span> <b>${g.drive.plays} play${g.drive.plays===1?"":"s"}</b></div>${xTwoMin(g)?`<div><span>LAST 2 MIN</span> <b>2 calls a minute</b></div>`:""}</div>`;
+  return `<div class="sit"><div><span>DOWN</span> <b>${xDownText(g)}</b></div><div><span>BALL ON</span> <b>${esc(zlabel(g,g.poss,z))}</b> <span>${z<=4?"own side":"opponent's side"}</span></div><div><span>THIS DRIVE</span> <b>${g.drive.plays} play${g.drive.plays===1?"":"s"}</b></div>${xTwoMin(g)?`<div><span>LAST 2 MIN</span> <b>2 calls a minute</b></div>`:""}</div>`;
 }
 function xZoneField(g,X,vt,vm,show){
   let h=[10,20,35,50,65,80,90].map(y=>`<div class="zl" style="left:${X(y)}%;${vt}"></div>`).join("");
@@ -3274,7 +3285,7 @@ document.addEventListener("click",e=>{
     else if(a==="vt"){ const t=b.dataset.t, at=autoViewT(G); UI.pin=t===at?null:{t,auto:at,dn:G.dn}; render(); }
     else if(a==="logf"){ UI.logAll=b.dataset.v==="all"; render(); }
     else if(a==="bot"){ UI.bot=b.dataset.v; render(); }
-    else if(a==="play") openForm(b.dataset.k);
+    else if(a==="play") playOpen(b.dataset.k);
     else if(a==="xcall") xCall(b.dataset.k);
     else if(a==="xback"){ UI.xcall=null; UI.xsub=null; render(); }
     else if(a==="xback2"){ UI.xsub=null; render(); }
@@ -3350,7 +3361,7 @@ document.addEventListener("keydown",e=>{
     const kk=KEYPLAY[key]; go(kk&&Q('[data-act="xcall"][data-k="'+kk+'"]')); return; }
   const kind=KEYPLAY[(e.key||"").toLowerCase()]; if(!kind) return;
   if(!document.querySelector(`[data-act="play"][data-k="${kind}"]`)) return;
-  e.preventDefault(); openForm(kind);
+  e.preventDefault(); playOpen(kind);
 });
 
 /* ---------- Boot ---------- */
