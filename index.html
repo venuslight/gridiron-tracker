@@ -87,8 +87,9 @@ th{color:var(--mute);font-weight:500;background:var(--panel2)}
 .lgdrop{border:1.5px dashed var(--line,#9aa3ad);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--mut,#6b7480);cursor:pointer;outline:none}.lgdrop:focus,.lgdrop.over{border-color:#b36b00;background:rgba(179,107,0,.1);color:inherit}
 .sc .pts{font-family:var(--fd);font-size:52px;font-weight:700;line-height:1}
 .sc .nm{font-family:var(--fd);font-size:16px;letter-spacing:.04em;padding:2px 7px;border-radius:3px;color:#fff;flex:none}
-.ball{flex:none;width:12px;height:8px;border-radius:50%;background:var(--accent);visibility:hidden}
-.ball.on{visibility:visible}
+.ball{flex:none;width:20px;height:12px;background:var(--accent);clip-path:polygon(0 32%,56% 32%,56% 0,100% 50%,56% 100%,56% 68%,0 68%);visibility:hidden}
+.ball.on{visibility:visible}.ball.l{transform:scaleX(-1)}
+.field .dirarrow{position:absolute;width:56px;height:22px;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55));opacity:.88}
 .mid{text-align:center}
 .clock{font-family:var(--fd);font-size:24px;white-space:nowrap;font-weight:600}
 .qs{margin:4px auto 0;font-size:13px}
@@ -327,8 +328,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.30.0";
+const APP_VERSION = "0.31.0";
 const CHANGES = [
+  ["0.31.0","Two ways to see which way the offense is going: an arrow behind the football on the field, and the possession marker next to the score is now an arrow instead of a dot. Tell me which one you prefer and I will remove the other."],
   ["0.30.0","Express field goals: the Field goal button is only available in zones 5 to 8, and a kick from zone 5 always rolls the decider die first, on any down. Hint text now says zone 5."],
   ["0.29.1","A white background on the midfield logo is removed. Team name bars, score chips and the touchdown banner use white text on dark team colors and dark text on light ones."],
   ["0.29.0","The default field now shows the home team's logo at midfield. It sits under the ball marker and zone shading, and fields with their own artwork are left alone."],
@@ -1483,6 +1485,8 @@ function cutLogo(src){
   im.src=src;
   return "";
 }
+const dirOf=(g,t)=>{ const F=curField(g), L=F?g.field.left:"a"; return t===L?"r":"l"; };
+const dirArrow=(g,x,vm)=>{ const r=dirOf(g,g.poss)==="r"; return `<svg class="dirarrow" viewBox="0 0 56 22" aria-hidden="true" style="left:${x}%;${vm};transform:${r?"translate(calc(-100% - 12px),-50%)":"translate(12px,-50%) scaleX(-1)"}"><path d="M2 7.5h33V1.5L54 11 35 20.5v-6H2z" fill="#fff" stroke="rgba(0,0,0,.65)" stroke-width="1.5" stroke-linejoin="round"/></svg>`; };
 function fieldHtml(g){
   let m="";
   const F=curField(g), gl=F?F.gl:[8.19,91.74], bx=F&&F.box?F.box:[0,0,0,100], vt=`top:${bx[1]}%;bottom:${100-bx[3]}%`, vm=`top:${(bx[1]+bx[3])/2}%`, X=y=>gl[0]+y*(gl[1]-gl[0])/100; // goal lines as % of the field image
@@ -1492,7 +1496,7 @@ function fieldHtml(g){
   else if(!g.pending||g.pending==="xp"){
     const abs=y=>pos(g.poss,y);
     const los=abs(g.ball), fd=abs(Math.min(100,g.ball+g.toGo));
-    extra=`<div class="fd" style="left:${X(fd)}%;${vt}"></div><div class="los" style="left:${X(los)}%;${vt}"></div><div class="puck" style="left:${X(los)}%;${vm}"></div>`;
+    extra=`<div class="fd" style="left:${X(fd)}%;${vt}"></div><div class="los" style="left:${X(los)}%;${vt}"></div>${dirArrow(g,X(los),vm)}<div class="puck" style="left:${X(los)}%;${vm}"></div>`;
   }
   if(g.pending==="kickoff"&&g.kick&&!g.express){
     const kf=kfrom(g), y=pos(g.kick,kf);
@@ -1677,7 +1681,7 @@ function xZoneField(g,X,vt,vm,show){
   if(show){
     const F=curField(g), L=F?g.field.left:"a", pos=(t,y)=>t===L?y:100-y, z=xZone(g);
     const a=X(pos(g.poss,ZONE_YD[z-1])), b=X(pos(g.poss,ZONE_YD[z])), lo=Math.min(a,b), hi=Math.max(a,b), mid=X(pos(g.poss,ZONE_MID[z]));
-    h+=`<div class="zhi" style="left:${lo}%;width:${hi-lo}%;${vt}"></div><div class="puck" style="left:${mid}%;${vm}"></div>`;
+    h+=`<div class="zhi" style="left:${lo}%;width:${hi-lo}%;${vt}"></div>${dirArrow(g,mid,vm)}<div class="puck" style="left:${mid}%;${vm}"></div>`;
   }
   return h;
 }
@@ -1809,11 +1813,11 @@ function render(){ if(UI.home){ if(UI.homeG&&G!==UI.homeG) UI.home=false; else {
     ${leftPanel(g)}
     <div class="center">
       <section class="score" aria-label="Scoreboard">
-        <div class="sc">${A.logo?`<img class="logo" src="${A.logo}" alt="${esc(A.name)} logo">`:""}<span class="nm" style="background:${A.color};color:${onColor(A.color)}">${esc(A.abbr)}</span><span class="pts num">${score(g,"a")}</span><span class="ball ${g.poss==="a"&&!g.final?"on":""}"></span></div>
+        <div class="sc">${A.logo?`<img class="logo" src="${A.logo}" alt="${esc(A.name)} logo">`:""}<span class="nm" style="background:${A.color};color:${onColor(A.color)}">${esc(A.abbr)}</span><span class="pts num">${score(g,"a")}</span><span class="ball ${g.poss==="a"&&!g.final?"on":""} ${dirOf(g,"a")}"></span></div>
         <div class="mid">${g.express?'<div class="xbadge">EXPRESS</div>':""}<div class="clock num">${fmtClock(g.clock)} · ${ordinal(g.quarter)}</div>
           <table class="qs"><tr><th></th>${qh.map(q=>"<th>"+(q===5?"OT":q)+"</th>").join("")}</tr>
           <tr><td>${esc(A.abbr)}</td>${qh.map(q=>"<td>"+A.q[q-1]+"</td>").join("")}</tr><tr><td>${esc(B.abbr)}</td>${qh.map(q=>"<td>"+B.q[q-1]+"</td>").join("")}</tr></table></div>
-        <div class="sc r">${B.logo?`<img class="logo" src="${B.logo}" alt="${esc(B.name)} logo">`:""}<span class="nm" style="background:${B.color};color:${onColor(B.color)}">${esc(B.abbr)}</span><span class="pts num">${score(g,"b")}</span><span class="ball ${g.poss==="b"&&!g.final?"on":""}"></span></div>
+        <div class="sc r">${B.logo?`<img class="logo" src="${B.logo}" alt="${esc(B.name)} logo">`:""}<span class="nm" style="background:${B.color};color:${onColor(B.color)}">${esc(B.abbr)}</span><span class="pts num">${score(g,"b")}</span><span class="ball ${g.poss==="b"&&!g.final?"on":""} ${dirOf(g,"b")}"></span></div>
       </section>
       <div style="display:flex;justify-content:space-between;align-items:center">${timeouts(A)}${sit||"<div class='sit'><b>"+(g.final?"FINAL":"")+"</b></div>"}${timeouts(B)}</div>
       ${holdBar(g)}
