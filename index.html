@@ -87,9 +87,9 @@ th{color:var(--mute);font-weight:500;background:var(--panel2)}
 .lgdrop{border:1.5px dashed var(--line,#9aa3ad);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--mut,#6b7480);cursor:pointer;outline:none}.lgdrop:focus,.lgdrop.over{border-color:#b36b00;background:rgba(179,107,0,.1);color:inherit}
 .sc .pts{font-family:var(--fd);font-size:52px;font-weight:700;line-height:1}
 .sc .nm{font-family:var(--fd);font-size:16px;letter-spacing:.04em;padding:2px 7px;border-radius:3px;color:#fff;flex:none}
+.los-tag{float:right;font-size:.62em;font-weight:600;color:var(--muted,#667);background:var(--panel2,rgba(128,128,128,.14));border-radius:999px;padding:3px 10px;margin-top:3px}
 .ball{flex:none;width:20px;height:12px;background:var(--accent);clip-path:polygon(0 32%,56% 32%,56% 0,100% 50%,56% 100%,56% 68%,0 68%);visibility:hidden}
 .ball.on{visibility:visible}.ball.l{transform:scaleX(-1)}
-.field .dirarrow{position:absolute;width:56px;height:22px;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55));opacity:.88}
 .mid{text-align:center}
 .clock{font-family:var(--fd);font-size:24px;white-space:nowrap;font-weight:600}
 .qs{margin:4px auto 0;font-size:13px}
@@ -333,8 +333,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.33.0";
+const APP_VERSION = "0.34.0";
 const CHANGES = [
+  ["0.34.0","The arrow on the field is gone; the arrow next to the score stays. Play dialogs now show where the ball is (for example Ball on own 35) at the top, next to the play name."],
   ["0.33.0","Box score: team logos and names in the line score are left-aligned. In games that mix Express and full detail, team totals show only the Express-style stats (zones, runs and passes, and so on) and the individual stats from full-detail plays stay in the player sections."],
   ["0.32.0","Two new penalties from the game book: offensive pass interference (10 yards, loss of down) and defensive pass interference (spot of foul, automatic first down). Picking one sets loss of down or the foul spot for you. They are listed for pass plays only."],
   ["0.31.0","Two ways to see which way the offense is going: an arrow behind the football on the field, and the possession marker next to the score is now an arrow instead of a dot. Tell me which one you prefer and I will remove the other."],
@@ -1494,7 +1495,6 @@ function cutLogo(src){
   return "";
 }
 const dirOf=(g,t)=>{ const F=curField(g), L=F?g.field.left:"a"; return t===L?"r":"l"; };
-const dirArrow=(g,x,vm)=>{ const r=dirOf(g,g.poss)==="r"; return `<svg class="dirarrow" viewBox="0 0 56 22" aria-hidden="true" style="left:${x}%;${vm};transform:${r?"translate(calc(-100% - 12px),-50%)":"translate(12px,-50%) scaleX(-1)"}"><path d="M2 7.5h33V1.5L54 11 35 20.5v-6H2z" fill="#fff" stroke="rgba(0,0,0,.65)" stroke-width="1.5" stroke-linejoin="round"/></svg>`; };
 function fieldHtml(g){
   let m="";
   const F=curField(g), gl=F?F.gl:[8.19,91.74], bx=F&&F.box?F.box:[0,0,0,100], vt=`top:${bx[1]}%;bottom:${100-bx[3]}%`, vm=`top:${(bx[1]+bx[3])/2}%`, X=y=>gl[0]+y*(gl[1]-gl[0])/100; // goal lines as % of the field image
@@ -1504,7 +1504,7 @@ function fieldHtml(g){
   else if(!g.pending||g.pending==="xp"){
     const abs=y=>pos(g.poss,y);
     const los=abs(g.ball), fd=abs(Math.min(100,g.ball+g.toGo));
-    extra=`<div class="fd" style="left:${X(fd)}%;${vt}"></div><div class="los" style="left:${X(los)}%;${vt}"></div>${dirArrow(g,X(los),vm)}<div class="puck" style="left:${X(los)}%;${vm}"></div>`;
+    extra=`<div class="fd" style="left:${X(fd)}%;${vt}"></div><div class="los" style="left:${X(los)}%;${vt}"></div><div class="puck" style="left:${X(los)}%;${vm}"></div>`;
   }
   if(g.pending==="kickoff"&&g.kick&&!g.express){
     const kf=kfrom(g), y=pos(g.kick,kf);
@@ -1689,7 +1689,7 @@ function xZoneField(g,X,vt,vm,show){
   if(show){
     const F=curField(g), L=F?g.field.left:"a", pos=(t,y)=>t===L?y:100-y, z=xZone(g);
     const a=X(pos(g.poss,ZONE_YD[z-1])), b=X(pos(g.poss,ZONE_YD[z])), lo=Math.min(a,b), hi=Math.max(a,b), mid=X(pos(g.poss,ZONE_MID[z]));
-    h+=`<div class="zhi" style="left:${lo}%;width:${hi-lo}%;${vt}"></div>${dirArrow(g,mid,vm)}<div class="puck" style="left:${mid}%;${vm}"></div>`;
+    h+=`<div class="zhi" style="left:${lo}%;width:${hi-lo}%;${vt}"></div><div class="puck" style="left:${mid}%;${vm}"></div>`;
   }
   return h;
 }
@@ -1897,8 +1897,13 @@ function wireSecs(kind,flags){
   const upd=()=>{ if(!dirty) s.value=autoSecs(G,kind,flags()); };
   dlg.querySelectorAll(".checks input").forEach(c=>c.addEventListener("change",upd)); upd();
 }
+function losTag(){
+  const g=G; if(!g||g.pending||g.final||!(g.ball>=0)||!g.poss) return "";
+  const b=Math.round(g.ball), t=b===50?"50":b<50?"own "+b:"opp "+(100-b);
+  return `<span class="los-tag">Ball on ${t}</span>`;
+}
 function formShell(title,body,hint){
-  return `<form method="dialog" novalidate><h2>${title}</h2>${body}<p class="err" role="alert"></p>${hint?`<p class="hint">${hint}</p>`:""}
+  return `<form method="dialog" novalidate><h2>${title}${losTag()}</h2>${body}<p class="err" role="alert"></p>${hint?`<p class="hint">${hint}</p>`:""}
   <div class="acts"><button type="button" class="btn" data-x="close">Cancel</button><button type="submit" class="btn pri" data-x="save">Save play</button></div></form>`;
 }
 function fld(id,label,inner){ return `<div class="f"><label for="${id}">${label}</label>${inner}</div>`; }
