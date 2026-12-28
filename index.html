@@ -316,10 +316,13 @@ const PEN = [
   ["Holding",5,"def",true,"prev","8a"],["Tripping",5,"def",true,"prev","8b"],
   ["Blocking foul on the return",10,"off",false,"end","9"],
   ["Dead ball foul, unsportsmanlike conduct (no yardage)",0,"off",false,"prev","10"],
+  /* Listed in the game book itself, so no list number. 7th item: extras (pass: pass plays only, loss: loss of down, spot: spot of foul). */
+  ["Offensive pass interference",10,"off",false,"prev","",{pass:true,loss:true}],
+  ["Defensive pass interference",0,"def",true,"spot","",{pass:true,spot:true}],
   ["Other",0,"off",false,"prev",""]
 ];
-const penLabel=p=>`${p[5]?p[5]+". ":""}${p[2]==="off"?"Offense":"Defense"}: ${p[0]} (${p[1]} yds${p[3]?", auto first down":""})`;
-const penOptions=()=>PEN.map((p,i)=>`<option value="${i}">${esc(penLabel(p))}</option>`).join("");
+const penLabel=p=>`${p[5]?p[5]+". ":""}${p[2]==="off"?"Offense":"Defense"}: ${p[0]} (${p[6]&&p[6].spot?"spot of foul":p[1]+" yds"}${p[3]?", auto first down":""}${p[6]&&p[6].loss?", loss of down":""})`;
+const penOptions=kick=>PEN.map((p,i)=>(kick&&p[6]&&p[6].pass)?"":`<option value="${i}">${esc(penLabel(p))}</option>`).join("");
 const DEMO = {
   a:{name:"New Orleans Saints",abbr:"NO",color:"#a08a4f",csv:"first,last,pos,gp,gs\nDrew,Brees,QB,16,16\nReggie,Bush,HB,16,12\nDeuce,McAllister,HB,16,4\nMarques,Colston,WR,16,16\nDevery,Henderson,WR,16,12\nTerrance,Copper,WR,16,6\nJeremy,Shockey,TE,16,14\nJamaal,Brooks,LB,16,16\nScott,Fujita,LB,16,16\nMike,Karney,FB,16,10\nJonathan,Vilma,LB,16,16\nTracy,Porter,DB,16,16\nJabari,Greer,DB,16,12\nJohn,Carney,K,16,0\nSteve,Weatherford,P,16,0"},
   b:{name:"Indianapolis Colts",abbr:"IND",color:"#1d4fa0",csv:"first,last,pos,gp,gs\nPeyton,Manning,QB,16,16\nJoseph,Addai,HB,16,14\nDominic,Rhodes,HB,16,3\nMarvin,Harrison,WR,16,16\nReggie,Wayne,WR,16,16\nAnthony,Gonzalez,WR,16,8\nDallas,Clark,TE,16,16\nBob,Sanders,DB,16,12\nGary,Brackett,LB,16,16\nDwight,Freeney,DE,16,16\nRobert,Mathis,DE,16,16\nAdam,Vinatieri,K,16,0\nHunter,Smith,P,16,0\nKelvin,Hayden,DB,16,10\nAntoine,Bethea,DB,16,16"}
@@ -328,8 +331,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.31.0";
+const APP_VERSION = "0.32.0";
 const CHANGES = [
+  ["0.32.0","Two new penalties from the game book: offensive pass interference (10 yards, loss of down) and defensive pass interference (spot of foul, automatic first down). Picking one sets loss of down or the foul spot for you. They are listed for pass plays only."],
   ["0.31.0","Two ways to see which way the offense is going: an arrow behind the football on the field, and the possession marker next to the score is now an arrow instead of a dot. Tell me which one you prefer and I will remove the other."],
   ["0.30.0","Express field goals: the Field goal button is only available in zones 5 to 8, and a kick from zone 5 always rolls the decider die first, on any down. Hint text now says zone 5."],
   ["0.29.1","A white background on the midfield logo is removed. Team name bars, score chips and the touchdown banner use white text on dark team colors and dark text on light ones."],
@@ -900,7 +904,8 @@ function enforcePen(g,against,pen,spotShift){
   if(pen.offsetting) return pen.prefix||"Offsetting penalties. Replay the down.";
   const T=g.teams[against];
   T.tm.pen++; T.tm.penyd+=pen.yards;
-  if(spotShift){ const nb=Math.max(1,Math.min(99,g.ball+spotShift)); g.toGo-=nb-g.ball; g.ball=nb; }
+  let moved=0;
+  if(spotShift){ const nb=Math.max(1,Math.min(99,g.ball+spotShift)); moved=nb-g.ball; g.toGo-=moved; g.ball=nb; if(pen.spotCount&&moved>0&&against!==off) T.tm.penyd+=moved; }
   let y=pen.yards;
   if(against===off){
     y=Math.max(0,Math.min(y,Math.floor(g.ball/2))); g.ball-=y; g.toGo+=y;
@@ -913,7 +918,7 @@ function enforcePen(g,against,pen,spotShift){
   }
   let extra=""; if(pen.autoFirst) extra+=", automatic first down"; if(pen.lossOfDown) extra+=", loss of down";
   if(g.down>4){ addLog(g,"Turnover on downs."); g.poss=def; g.ball=100-g.ball; g.down=1; g.toGo=Math.min(10,100-g.ball); newDrive(g,def); }
-  const lead=pen.prefix?pen.prefix:`Penalty on ${T.name}: ${pen.name}, ${y} yards${extra}`;
+  const lead=pen.prefix?pen.prefix:pen.spotCount?`Penalty on ${T.name}: ${pen.name}, ${Math.max(0,moved)} yards from the spot of foul${extra}`:`Penalty on ${T.name}: ${pen.name}, ${y} yards${extra}`;
   return `${lead}. ${downText(g)} at ${spot(g,g.poss,g.ball)}.`;
 }
 H.penalty = (g,v)=>{
@@ -1904,7 +1909,7 @@ function penRow(g,off,def,n,kick){
   const idx=PEN.findIndex(p=>p[5]==="3a"), p0=PEN[0];
   return `<div class="prow grid" style="grid-template-columns:1.3fr 2.2fr .8fr auto;align-items:end;margin-bottom:8px">
     <div class="f"><label>Against</label><select class="pa"><option value="off">${esc(g.teams[off].name)} (${kick?"kicking team":"offense"})</option><option value="def">${esc(g.teams[def].name)} (${kick?"receiving team":"defense"})</option></select></div>
-    <div class="f"><label>Penalty</label><select class="pt">${penOptions()}</select></div>
+    <div class="f"><label>Penalty</label><select class="pt">${penOptions(kick)}</select></div>
     <div class="f"><label>Yards</label><input type="number" class="py" min="0" max="50" value="${p0[1]}"></div>
     <div class="f"><button type="button" class="btn sm" data-x="rmpen" ${n?"":'style="visibility:hidden"'}>Remove</button></div></div>`;
 }
@@ -1927,7 +1932,11 @@ function wirePenalty(g,off,def,always,kick){
     rows.querySelectorAll('[data-x="rmpen"]').forEach(b=>{ b.style.visibility=n>1?"visible":"hidden"; });
     const sp=dlg.querySelector("#penSpot"); if(sp&&enfS) sp.closest(".f").style.display=enfS.value==="spot"?"":"none";
   };
-  rows.addEventListener("change",e=>{ if(e.target.classList.contains("pt")){ const p=PEN[+e.target.value], r=e.target.closest(".prow"); r.querySelector(".py").value=p[1]; r.querySelector(".pa").value=(kick&&["9","1b","1c"].includes(p[5]))?"def":p[2]; } });
+  rows.addEventListener("change",e=>{ if(e.target.classList.contains("pt")){ const p=PEN[+e.target.value], r=e.target.closest(".prow"); r.querySelector(".py").value=p[1]; r.querySelector(".pa").value=(kick&&["9","1b","1c"].includes(p[5]))?"def":p[2];
+    const x=p[6]||{}, lc=dlg.querySelector("#penLoss"), es=dlg.querySelector("#penEnf");
+    if(lc){ if(x.loss) lc.checked=true; else if(r.dataset.loss==="1") lc.checked=false; }
+    if(es){ if(x.spot&&[...es.options].some(o=>o.value==="spot")) es.value="spot"; else if(r.dataset.spot==="1") es.value=p[4]; es.dispatchEvent(new Event("change")); }
+    r.dataset.loss=x.loss?"1":""; r.dataset.spot=x.spot?"1":""; } });
   dlg.querySelector('[data-x="addpen"]').onclick=()=>{ rows.insertAdjacentHTML("beforeend",penRow(g,off,def,1,kick)); upd(); };
   rows.addEventListener("click",e=>{ const b=e.target.closest('[data-x="rmpen"]'); if(!b) return; b.closest(".prow").remove(); upd(); });
   if(cb) cb.addEventListener("change",upd); if(enfS) enfS.addEventListener("change",upd); upd();
@@ -1938,14 +1947,14 @@ function collectPen(g,off,def,always){
   const rows=[...dlg.querySelectorAll("#prows .prow")].map(r=>{
     const p=PEN[+r.querySelector(".pt").value], y=Math.round(+r.querySelector(".py").value);
     if(isNaN(y)||y<0||y>50) throw new Error("Penalty yards must be between 0 and 50.");
-    return {against:r.querySelector(".pa").value,name:p[0],yards:y,auto:p[3]};
+    return {against:r.querySelector(".pa").value,name:p[0],yards:y,auto:p[3],spotCount:!!(p[6]&&p[6].spot)};
   });
   const enf=dlg.querySelector("#penEnf")?val("penEnf"):"prev";
   const spotYds=enf==="spot"?reqNum("penSpot","foul spot",-30,100):0;
   const manualAuto=val("penAuto"), loss=val("penLoss");
   const tn=a=>g.teams[a==="off"?off:def].abbr, desc=x=>`${x.name} on ${tn(x.against)} (${x.yards})`;
   const base={enf,spotYds,lossOfDown:loss};
-  if(rows.length===1){ const r=rows[0]; return Object.assign(base,{offsetting:false,against:r.against,name:r.name,yards:r.yards,autoFirst:manualAuto||r.auto}); }
+  if(rows.length===1){ const r=rows[0]; return Object.assign(base,{offsetting:false,against:r.against,name:r.name,yards:r.yards,autoFirst:manualAuto||r.auto,spotCount:r.spotCount&&enf==="spot"}); }
   const label="Penalties: "+rows.map(desc).join(", ");
   const o=rows.filter(x=>x.against==="off"), d=rows.filter(x=>x.against==="def");
   if(val("penRes")==="off") return Object.assign(base,{offsetting:true,against:"off",name:"Offsetting",yards:0,autoFirst:false,prefix:"Offsetting penalties ("+rows.map(desc).join(", ")+"). Replay the down."});
