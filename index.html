@@ -104,6 +104,7 @@ th{color:var(--mute);font-weight:500;background:var(--panel2)}
 .field .ez i{position:absolute;inset:0;opacity:.82}
 .fp{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:12px 0}.fp h3{margin:0 0 8px}.fp .pv{position:relative;margin-top:8px;border-radius:4px;overflow:hidden;background:#000}.fp .pv img{display:block;width:100%}.fp .pv .bx{position:absolute;border:2px solid var(--accent);box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none}.fp .pv.dr{cursor:crosshair;touch-action:none}
 .field .ez svg{position:absolute;inset:0;width:100%;height:100%}
+.field .mid{position:absolute;left:50%;top:50%;height:44%;aspect-ratio:1;transform:translate(-50%,-50%);object-fit:contain;opacity:.62;pointer-events:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}
 .field .ez text{font-family:var(--fd);font-weight:700;fill:#fff;stroke:rgba(0,0,0,.7);stroke-width:3px;paint-order:stroke;stroke-linejoin:round}
 .field .fb{position:absolute;top:50%;width:36px;height:22px;margin:-11px 0 0 -18px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}
 .scoretbl{width:100%;border-collapse:collapse;font-size:14px}
@@ -326,8 +327,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.28.2";
+const APP_VERSION = "0.29.0";
 const CHANGES = [
+  ["0.29.0","The default field now shows the home team's logo at midfield. It sits under the ball marker and zone shading, and fields with their own artwork are left alone."],
   ["0.28.2","The Home screen has a Help and README link at the bottom."],
   ["0.28.1","A brand new install opens on the Home screen instead of the team picker, and skips the What's new note."],
   ["0.28.0","Switch between Express and full detail in the middle of a game, using the Second Season conversion guide. Full detail to Express: the yard line turns into the matching zone and it is 1st down. Express to full detail: the app shows the dice rule for your zone (a d10 or 3d6, dropping the lowest die when the sum is over 15 in zones 3 to 6), takes your roll or a yard line, and the ball is placed there on 1st down."],
@@ -1462,7 +1464,7 @@ function fieldHtml(g){
     const fs=Math.min(70,470/(n*.95)), L=Math.round(Math.min(470,n*fs*.95));
     return `<div class="ez" style="${side}:0"><i style="background:${T.color}"></i><svg viewBox="0 0 103 560" preserveAspectRatio="xMidYMid meet" aria-label="${esc(txt)}"><text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-size="${fs.toFixed(1)}" textLength="${L}" lengthAdjust="spacing" transform="translate(51.5 280) rotate(${side==="left"?-90:90})">${esc(txt)}</text></svg></div>`;
   };
-  return `<div class="field" role="img" aria-label="Field">${F?"":ez("a","left")+ez("b","right")}${m}${extra}</div>`;
+  return `<div class="field" role="img" aria-label="Field">${F?"":ez("a","left")+ez("b","right")}${!F&&g.teams.b.logo?`<img class="mid" src="${g.teams.b.logo}" alt="">`:""}${m}${extra}</div>`;
 }
 function timeouts(T){ return `<div class="to" aria-label="Timeouts left ${T.timeouts}">${[0,1,2].map(i=>`<i class="${i<T.timeouts?"":"used"}"></i>`).join("")}</div>`; }
 const KEYS={pass:"P",run:"R",punt:"U",fg:"F",penalty:"N",fumble:"M",kickoff:"K",onside:"O",xp:"E",injury:"J",fac:"C"};
