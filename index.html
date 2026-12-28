@@ -335,8 +335,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.38.0";
+const APP_VERSION = "0.39.0";
 const CHANGES = [
+  ["0.39.0","The box score (screen, text and PDF) now lists scoring, drives, the drive chart, then the first and second half as team stats tables, like the Team stats tab. Punt: with Coffin corner checked, you enter the yard line where the ball is downed (the opponent's side) instead of the length, and it counts as no return."],
   ["0.38.0","Team stats tab, new order: team stats, drives, drive chart, then the first half and second half, each as its own team stats table. (The box score is unchanged.)"],
   ["0.37.0","Play dialogs now also show the down and distance (for example 2nd & 7) next to where the ball is."],
   ["0.36.1","Fix: in the desktop app, scrolling the game screen slid the team tabs and the Recent plays / Team stats tabs under the window's drag strip, which swallowed their clicks. The title bar now stays put at the top, so nothing clickable can end up under it."],
@@ -2136,10 +2137,16 @@ function openForm(kind){
       <div class="landln" id="landln" aria-live="polite" hidden></div>
       <div class="checks">${showAllBox("all")}${chk("coffin","Coffin corner")}${chk("blocked","Blocked")}${chk("fair","Fair catch")}${chk("noReturn","No return")}${chk("fum","Fumble on the return (Ctrl-F)")}${chk("pen","Penalty (Ctrl-P)")}</div>${blkBox(g,def,10)}${fumBox(g,def,off,"Punting team","Return team")}${penBox(g,off,def,"punt")}`);
     wire=()=>{ dlg.querySelector("#all").onchange=e=>{ refill("punter",g,off,POS.p,e.target.checked); refill("returner",g,def,POS.ret,e.target.checked); }; wireFumble(g,def,off,()=>val("returner")); wireBlk(()=>val("blocked"),["blocked"]); wireSecs("punt",()=>({})); wirePenalty(g,off,def,false,"punt");
-      const upd=()=>{ const el=dlg.querySelector("#landln"), L=dlg.querySelector("#yards").value; const t=(L===""||val("blocked"))?"":kickLandHtml(g,"punt",+L,{}); el.textContent=t; el.hidden=!t; };
+      const lab=dlg.querySelector('label[for="yards"]'), yIn=dlg.querySelector("#yards"), cf=dlg.querySelector("#coffin"), nr=dlg.querySelector("#noReturn"), lab0=lab.textContent;
+      const dist=()=>{ const L=yIn.value; if(L==="") return ""; return cf.checked?(100-(+L))-g.ball:+L; };
+      const upd=()=>{ const el=dlg.querySelector("#landln"), D=dist(); const t=(D===""||val("blocked"))?"":(D<=0?"That spot is not past the line of scrimmage.":(cf.checked?`Downed at ${spot(g,def,+yIn.value)}, a ${D}-yard punt. No return.`:kickLandHtml(g,"punt",D,{}))); el.textContent=t; el.hidden=!t; };
+      cf.addEventListener("change",()=>{ if(cf.checked){ yIn.dataset.was=yIn.value; yIn.value=10; yIn.min=1; yIn.max=49; lab.textContent="Yard line where it is downed (the opponent's yard line)"; nr.dataset.was=nr.checked?"1":""; nr.checked=true; nr.disabled=true; }
+        else { yIn.value=yIn.dataset.was||42; yIn.min=0; yIn.max=100; lab.textContent=lab0; nr.disabled=false; nr.checked=nr.dataset.was==="1"; } upd(); });
       ["#yards","#blocked"].forEach(q=>{ const e=dlg.querySelector(q); e.addEventListener("input",upd); e.addEventListener("change",upd); }); upd(); };
-    collect=()=>{ const bl=val("blocked"); return {punter:reqPl("punter","the punter"),yards:bl?0:reqNum("yards","punt length",0,100),returner:optPl("returner"),ret:bl?0:reqNum("ret","return length",0,100),
-      secs:reqNum("secs","seconds",0,600),coffin:val("coffin"),blocked:bl,blk:bl?collectBlk():null,fair:val("fair"),noReturn:val("noReturn"),fum:(bl||val("fair")||val("noReturn"))?(()=>{ if(val("fum")) throw new Error("There was no return to fumble."); return null; })():collectFum(),pen:collectPen(g,off,def,false)}; };
+    collect=()=>{ const bl=val("blocked"), cof=val("coffin"); let yd=0;
+      if(!bl){ if(cof){ const yl=reqNum("yards","the yard line",1,49); yd=(100-yl)-g.ball; if(yd<=0) throw new Error("A punt downed at the opponent's "+yl+" is not past the line of scrimmage."); } else yd=reqNum("yards","punt length",0,100); }
+      return {punter:reqPl("punter","the punter"),yards:yd,returner:optPl("returner"),ret:bl?0:reqNum("ret","return length",0,100),
+      secs:reqNum("secs","seconds",0,600),coffin:cof,blocked:bl,blk:bl?collectBlk():null,fair:val("fair"),noReturn:val("noReturn")||cof,fum:(bl||val("fair")||val("noReturn"))?(()=>{ if(val("fum")) throw new Error("There was no return to fumble."); return null; })():collectFum(),pen:collectPen(g,off,def,false)}; };
   }
   if(kind==="fg"){
     const dist=100-g.ball+17;
@@ -2332,9 +2339,9 @@ function boxHtml(g){
     <h3>Team totals</h3><table><thead><tr><th></th><th>${esc(A.abbr)}</th><th>${esc(B.abbr)}</th></tr></thead><tbody>
     ${teamRowsFor(g,"box").map(([l,f])=>tm(l,f)).join("")}${g.xn?"":`<tr><td>Passer rating</td><td>${teamRating(g,"a")}</td><td>${teamRating(g,"b")}</td></tr>`}
     </tbody></table>
-    ${g.half1?`<h3>By half</h3>${xHalfHtml(g)}`:""}
     <h3>Scoring</h3>${scoringTable(g)}
-    ${(g.xd||[]).length?`<h3>Drive chart</h3>${xChartHtml(g)}<h3>Drives</h3>${xDrivesHtml(g)}<p class="hint" style="border:0">${esc(xDriveSummary(g))}</p>`:""}
+    ${(g.xd||[]).length?`<h3>Drives</h3>${xDrivesHtml(g)}<p class="hint" style="border:0">${esc(xDriveSummary(g))}</p><h3>Drive chart</h3>${xChartHtml(g)}`:""}
+    ${halfOn(g)?[1,2].map(h=>{ const [ha,hb]=halfSides(g,h); return `<h3>${halfName(h)}</h3><table><thead><tr><th></th><th>${esc(A.abbr)}</th><th>${esc(B.abbr)}</th></tr></thead><tbody>${teamRowsFor(g,"box").map(([l,f])=>`<tr><td>${l}</td><td>${esc(f(ha))}</td><td>${esc(f(hb))}</td></tr>`).join("")}</tbody></table>`; }).join("")+((A.q[4]||B.q[4])?'<p class="hint" style="border:0">Overtime is not counted in these two halves.</p>':""):""}
     ${injBoxHtml(g)}
     ${g.xn&&!hasPlayerStats(g)?"":`<div class="tg"><h3>${blogo(A)}${esc(A.name)}</h3><h3>${blogo(B)}${esc(B.name)}</h3></div>
     ${boxStatRows(g)}`}
@@ -2395,9 +2402,9 @@ function boxPdfLines(g,withPbp){
     for(const w of det.split(" ")){ if((cur+" "+w).trim().length>62&&cur){ lines.push(cur); cur=w; } else cur=(cur?cur+" ":"")+w; } lines.push(cur);
     lines.forEach((ln,i)=>add(i?pad("",16)+ln:pad(ordinal(x.q),4)+pad(fmtClock(x.clock),7)+pad(g.teams[x.team].abbr,5)+pad(ln,64)+pad(x.sa===undefined?"":x.sa,6,true)+pad(x.sb===undefined?"":x.sb,6,true)));
   }
-  { const hd=halfData(g); if(hd){ gap(); add("BY HALF",true); add(pad("",20)+hd.heads.map(h=>pad(h,8,true)).join("")); hd.rows.forEach(([l,v])=>add(pad(l,20)+v.map(x=>pad(x,8,true)).join(""))); } }
   if((g.xd||[]).length){ gap(); add("DRIVES",true); add(pad("#",3)+pad("Tm",5)+pad("Start",9)+pad("Spot",8)+pad("Plays",6,true)+pad("Gain",6,true)+pad("Time",7,true)+"  Result");
     g.xd.forEach((d,i)=>{ const c=xDriveCells(g,d,i); add(pad(c[0],3)+pad(c[1],5)+pad(c[2],9)+pad(pdfAscii(c[3]),8)+pad(c[4],6,true)+pad(c[5],6,true)+pad(c[6],7,true)+"  "+c[7]); }); add(xDriveSummary(g)); }
+  if(halfOn(g)) for(const h of [1,2]){ const [ha,hb]=halfSides(g,h); gap(); add(halfName(h).toUpperCase(),true); add(pad("",20)+pad(A.abbr,8,true)+pad(B.abbr,8,true)); for(const [l,f] of teamRowsFor(g,"box")) add(pad(l,20)+pad(f(ha),8,true)+pad(f(hb),8,true)); if(h===2&&(A.q[4]||B.q[4])) add("Overtime is not counted in these two halves."); }
   for(const t of (g.xn&&!hasPlayerStats(g))?[]:["a","b"]){
     gap(); add(g.teams[t].name.toUpperCase()+" PLAYER STATS",true);
     for(const [ti,h,rows,tot] of statSections(g,t)){ if(!rows.length) continue; gap(); add(ti,true);
@@ -2512,12 +2519,6 @@ async function richBoxPdf(g,withPbp){
       if(x.sb!==undefined) P.text(M+CW-cs/2,P.y+11,String(x.sb),{size:9,align:"center",bold:x.team==="b"});
       P.y+=h; P.line(M,P.y,M+CW,P.y,hair,.6); }
   }
-  { const hd=halfData(g); if(hd){
-    sect("By half");
-    const lw=CW-4*74, rw=(cells,bold,shade)=>{ P.ensure(15); if(shade) P.rect(M,P.y,CW,14,"#f4f6fa"); P.text(M+3,P.y+10,P.fit(String(cells[0]),lw-6,8.5,bold),{size:8.5,bold,color:bold?mute:ink}); cells.slice(1).forEach((c,i)=>P.text(M+lw+i*74+37,P.y+10,String(c),{size:8.5,bold,align:"center",color:bold?mute:ink})); P.y+=14; };
-    rw([""].concat(hd.heads),true,false); P.line(M,P.y,M+CW,P.y,rule,.8);
-    hd.rows.forEach(([l,v],i)=>rw([l].concat(v),false,i%2===0)); P.line(M,P.y,M+CW,P.y,rule,.8); P.y+=6;
-  } }
   if((g.xd||[]).length){
     sect("Drives");
     const cols=[["#",18,"c"],["Team",38,"l"],["Start",58,"l"],["Spot",74,"l"],["Plays",36,"c"],["Gain",36,"c"],["Time",42,"c"],["Result",CW-18-38-58-74-36-36-42,"l"]];
@@ -2535,6 +2536,14 @@ async function richBoxPdf(g,withPbp){
         P.rect(mx,P.y+2,3,7,good?"#1b7f3b":bad?"#b3261e":"#6b7280"); P.y+=12; });
       P.text(M,P.y+9,"Bars run from each drive's start to its end, own goal line on the left. Green: score. Red: turnover or miss. Grey: punt or end of half.",{size:7.5,color:mute}); P.y+=12; }
   }
+  if(halfOn(g)) for(const h of [1,2]){ const [ha,hb]=halfSides(g,h), rows=teamRowsFor(g,"box");
+    sect(halfName(h));
+    const w=380, x0=M+(CW-w)/2, cw=120, mw=w-2*cw; P.ensure(15*(rows.length+2));
+    P.rect(x0,P.y,cw,16,tc("a")); P.rect(x0+w-cw,P.y,cw,16,tc("b"));
+    P.text(x0+cw/2,P.y+11.5,A.abbr,{size:9.5,bold:true,color:on(tc("a")),align:"center"}); P.text(x0+w-cw/2,P.y+11.5,B.abbr,{size:9.5,bold:true,color:on(tc("b")),align:"center"}); P.y+=16;
+    rows.forEach(([l,f],i)=>{ if(i%2===0) P.rect(x0,P.y,w,15,"#f4f6fa"); P.text(x0+cw/2,P.y+10.5,String(f(ha)),{size:9.5,bold:true,align:"center"}); P.text(x0+cw+mw/2,P.y+10.5,l,{size:8.5,color:mute,align:"center"}); P.text(x0+w-cw/2,P.y+10.5,String(f(hb)),{size:9.5,bold:true,align:"center"}); P.y+=15; });
+    P.line(x0,P.y,x0+w,P.y,rule,.8);
+    if(h===2&&(A.q[4]||B.q[4])){ P.y+=3; P.text(M,P.y+9,"Overtime is not counted in these two halves.",{size:8,color:mute}); P.y+=11; } }
   // player stats, one category per row so both teams line up
   const noPS=g.xn&&!hasPlayerStats(g);
   if(!noPS) sect("Player stats");
@@ -3261,6 +3270,9 @@ function fdStart(copy,prev){
   if(prev.drive&&prev.drive.plays===0&&prev.drive.n===d.n&&d.s0===undefined){ d.s0=prev.ball; d.q0=prev.quarter; d.c0=prev.clock; }
 }
 function tmSnap(g){ const o={}; for(const t of ["a","b"]) o[t]={tm:JSON.parse(JSON.stringify(g.teams[t].tm)),pts:g.teams[t].q.slice(0,2).reduce((s,x)=>s+(x||0),0)}; return o; }
+const halfOn=g=>!!(g.half1&&(g.quarter>=3||g.final));
+const halfSides=(g,half)=>["a","b"].map(t=>Object.assign({},g.teams[t],{tm:halfTm(g,t,half===2)}));
+const halfName=h=>h===1?"First half":"Second half";
 function halfData(g){
   const h=g.half1; if(!h||g.quarter<3&&!g.final) return null;
   const mk=(t,second)=>{ const cur=g.teams[t].tm, h1=h[t].tm; if(!second) return {tm:h1}; const o={}; for(const k of new Set([...Object.keys(cur),...Object.keys(h1)])) o[k]=(+cur[k]||0)-(+h1[k]||0); return {tm:o}; };
