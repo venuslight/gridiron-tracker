@@ -335,8 +335,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.37.0";
+const APP_VERSION = "0.38.0";
 const CHANGES = [
+  ["0.38.0","Team stats tab, new order: team stats, drives, drive chart, then the first half and second half, each as its own team stats table. (The box score is unchanged.)"],
   ["0.37.0","Play dialogs now also show the down and distance (for example 2nd & 7) next to where the ball is."],
   ["0.36.1","Fix: in the desktop app, scrolling the game screen slid the team tabs and the Recent plays / Team stats tabs under the window's drag strip, which swallowed their clicks. The title bar now stays put at the top, so nothing clickable can end up under it."],
   ["0.36.0","New penalty: intentional grounding. It is a loss of down, and you type the yards lost in the Yards box (it starts at 10). Pass plays only."],
@@ -1341,8 +1342,10 @@ function statSections(g,t){
 function playerStats(g,t){
   return statSections(g,t).map(([ti,h,r,tot])=>`<div class="sec">${esc(ti)}</div>${playerTable(g,t,h,r,tot)}`).join("");
 }
-function teamBars(g){
-  const a=g.teams.a,b=g.teams.b;
+function halfTm(g,t,second){ const cur=g.teams[t].tm, h1=g.half1[t].tm; if(!second) return h1; const o={}; for(const k of new Set([...Object.keys(cur),...Object.keys(h1)])) o[k]=(+cur[k]||0)-(+h1[k]||0); return o; }
+/* The team stats table. With half set to 1 or 2, it covers only that half. */
+function teamBars(g,half){
+  const A=g.teams.a,B=g.teams.b, a=half?Object.assign({},A,{tm:halfTm(g,"a",half===2)}):A, b=half?Object.assign({},B,{tm:halfTm(g,"b",half===2)}):B;
   const rowsDef=teamRowsFor(g,"bars");
   return `<table class="tstats"><thead><tr><th style="background:${a.color};color:#fff;text-align:center">${esc(a.abbr)}</th><th></th><th style="background:${b.color};color:#fff;text-align:center">${esc(b.abbr)}</th></tr></thead><tbody>${
     rowsDef.map(([l,f])=>`<tr><td class="num">${esc(f(a))}</td><td class="cat">${l}</td><td class="num">${esc(f(b))}</td></tr>`).join("")}</tbody></table>`;
@@ -1362,7 +1365,8 @@ function leftPanel(g){
 function rightPanel(g){
   const tab=UI.tabR==="team"?"team":"plays";
   let body="";
-  if(tab==="team") body=`<div class="bars">${teamBars(g)}${g.half1?`<div class="sec" style="margin-top:10px">By half</div>${xHalfHtml(g)}`:""}${(g.xd||[]).length?`<div class="sec" style="margin-top:10px">Drive chart</div>${xChartHtml(g)}<div class="sec" style="margin-top:10px">Drives</div>${xDrivesHtml(g)}<p class="hint" style="border:0">${esc(xDriveSummary(g))}</p>`:""}</div>`;
+  if(tab==="team"){ const hd=g.half1&&(g.quarter>=3||g.final), S=t=>`<div class="sec" style="margin-top:10px">${t}</div>`;
+    body=`<div class="bars">${teamBars(g)}${(g.xd||[]).length?`${S("Drives")}${xDrivesHtml(g)}<p class="hint" style="border:0">${esc(xDriveSummary(g))}</p>${S("Drive chart")}${xChartHtml(g)}`:""}${hd?`${S("First half")}${teamBars(g,1)}${S("Second half")}${teamBars(g,2)}${(g.teams.a.q[4]||g.teams.b.q[4])?'<p class="hint" style="border:0">Overtime is not counted in these two halves.</p>':""}`:""}</div>`; }
   else {
     const all=UI.logAll, groups=[]; for(const l of g.log){ let c=groups[groups.length-1]; if(!c||c.q!==l.q){ c={q:l.q,items:[]}; groups.push(c); } c.items.push(l); }
     const shown=groups.filter(gr=>all||gr.q===g.quarter);
@@ -1380,7 +1384,7 @@ function sidePanel(g,t,side){
     ${g.express?"":modeButtons(g,t)}
     <div class="tabs"><button class="${tab==="player"?"on":""}" data-act="tab" data-side="${side}" data-v="player">Player stats</button>
     <button class="${tab==="team"?"on":""}" data-act="tab" data-side="${side}" data-v="team">Team stats</button></div>
-    <div class="sidebody">${tab==="player"?playerStats(g,t):teamBars(g,t)}</div></section>`;
+    <div class="sidebody">${tab==="player"?playerStats(g,t):teamBars(g)}</div></section>`;
 }
 /* ---------- Field library ---------- */
 const FKEY="gridiron-fields-v1";
