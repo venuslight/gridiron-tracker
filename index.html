@@ -335,8 +335,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.39.0";
+const APP_VERSION = "0.39.1";
 const CHANGES = [
+  ["0.39.1","When a penalty wipes out a play, the play-by-play shows only the penalty, not the play result you entered."],
   ["0.39.0","The box score (screen, text and PDF) now lists scoring, drives, the drive chart, then the first and second half as team stats tables, like the Team stats tab. Punt: with Coffin corner checked, you enter the yard line where the ball is downed (the opponent's side) instead of the length, and it counts as no return."],
   ["0.38.0","Team stats tab, new order: team stats, drives, drive chart, then the first half and second half, each as its own team stats table. (The box score is unchanged.)"],
   ["0.37.0","Play dialogs now also show the down and distance (for example 2nd & 7) next to where the ball is."],
@@ -984,7 +985,7 @@ function kickPenalty(inner,kind){
     const pre=`${downText(g)} at ${spot(g,kT,g.ball)} ${clockStart(g)}`;
     if(!pen.offsetting) tick(g,v.secs);
     const msg=enforcePen(g,against,pen,0);
-    addLog(g,`${pre} Punt. NO PLAY. ${msg}`);
+    addLog(g,`${pre} ${msg} NO PLAY.`);
   };
 }
 H.kickoff=kickPenalty(H.kickoff,"kickoff"); H.punt=kickPenalty(H.punt,"punt");
@@ -1005,12 +1006,12 @@ function withPenalty(inner){
     }
     const snap=clone(g);
     inner(g,vv);
-    const ptxt=g.log[g.log.length-snap.log.length-1].text;
     for(const k of Object.keys(g)) delete g[k];
     Object.assign(g,snap);
+    const pre=`${downText(g)} at ${spot(g,startOff,g.ball)} ${clockStart(g)}`;
     tick(g,v.secs);
     const msg=enforcePen(g,against,pen,pen.enf==="spot"&&!pen.offsetting?pen.spotYds:0);
-    addLog(g,ptxt+" NO PLAY. "+msg);
+    addLog(g,`${pre} ${msg} NO PLAY.`);
   };
 }
 H.fumble = (g,v)=>{
