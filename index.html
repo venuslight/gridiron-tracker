@@ -321,6 +321,7 @@ const PEN = [
   /* Listed in the game book itself, so no list number. 7th item: extras (pass: pass plays only, loss: loss of down, spot: spot of foul). */
   ["Offensive pass interference",10,"off",false,"prev","",{pass:true,loss:true}],
   ["Defensive pass interference",0,"def",true,"spot","",{pass:true,spot:true}],
+  ["Intentional grounding",10,"off",false,"prev","",{pass:true,loss:true}],
   ["Other",0,"off",false,"prev",""]
 ];
 const penLabel=p=>`${p[5]?p[5]+". ":""}${p[2]==="off"?"Offense":"Defense"}: ${p[0]} (${p[6]&&p[6].spot?"spot of foul":p[1]+" yds"}${p[3]?", auto first down":""}${p[6]&&p[6].loss?", loss of down":""})`;
@@ -333,8 +334,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.35.0";
+const APP_VERSION = "0.36.0";
 const CHANGES = [
+  ["0.36.0","New penalty: intentional grounding. It is a loss of down, and you type the yards lost in the Yards box (it starts at 10). Pass plays only."],
   ["0.35.0","Express now shows whether the ball is on your own side or the opponent's side of midfield. When the cards call the defense and you call the offense, pressing Run or Pass flips the cards and opens the play form with the card call already in it."],
   ["0.34.0","The arrow on the field is gone; the arrow next to the score stays. Play dialogs now show where the ball is (for example Ball on own 35) at the top, next to the play name."],
   ["0.33.0","Box score: team logos and names in the line score are left-aligned. In games that mix Express and full detail, team totals show only the Express-style stats (zones, runs and passes, and so on) and the individual stats from full-detail plays stay in the player sections."],
