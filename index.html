@@ -327,8 +327,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.29.1";
+const APP_VERSION = "0.30.0";
 const CHANGES = [
+  ["0.30.0","Express field goals: the Field goal button is only available in zones 5 to 8, and a kick from zone 5 always rolls the decider die first, on any down. Hint text now says zone 5."],
   ["0.29.1","A white background on the midfield logo is removed. Team name bars, score chips and the touchdown banner use white text on dark team colors and dark text on light ones."],
   ["0.29.0","The default field now shows the home team's logo at midfield. It sits under the ball marker and zone shading, and fields with their own artwork are left alone."],
   ["0.28.2","The Home screen has a Help and README link at the bottom."],
@@ -1627,8 +1628,8 @@ function xBtn(label,attrs,cls){ return `<button class="btn${cls?" "+cls:""}" ${a
 function xCallHtml(g){
   const key=g.log.length+"/"+g.dn, c=UI.xcall&&UI.xcall.key===key?UI.xcall:null, committed=!!c&&(c.k==="run"||c.k==="pass");
   const fk=g.log.length+"/"+g.dn+"/"+g.down, fgNo=!!g.xfg&&g.xfg.key===fk&&!g.xfg.ok;
-  const main=`<div class="plays">${[["run","Run"],["pass","Pass"],["punt","Punt"],["fg","Field goal"]].map(([k,l])=>`<button class="btn${c&&c.k===k?" pri":""}" data-act="xcall" data-k="${k}"${(committed&&c.k!==k)||(k==="fg"&&fgNo)?" disabled":""}>${l}${kb(k)}</button>`).join("")}</div>`+(fgNo?`<div class="xhint"><b>No field goal from zone 4 this time.</b> The decider die came up blank. Punt, or go for it with a run or pass.</div>`:(g.down===4&&xZone(g)===5&&!(c&&c.k==="fg")?`<div class="xhint"><b>Fourth down in zone 4.</b> Tapping Field goal rolls the decider die first: a dot means the kick is on, a blank means it is not.</div>`:""));
-  if(!c) return main+(g.down===4&&xZone(g)!==5?`<div class="xhint"><b>Fourth down.</b> Punt, kick a field goal, or go for it with a run or pass: any gain converts, anything else is a turnover on downs.</div>`:"");
+  const main=`<div class="plays">${[["run","Run"],["pass","Pass"],["punt","Punt"],["fg","Field goal"]].map(([k,l])=>`<button class="btn${c&&c.k===k?" pri":""}" data-act="xcall" data-k="${k}"${(committed&&c.k!==k)||(k==="fg"&&(fgNo||xZone(g)<5))?" disabled":""}${k==="fg"&&xZone(g)<5?' title="Field goals start at zone 5"':""}>${l}${kb(k)}</button>`).join("")}</div>`+(fgNo?`<div class="xhint"><b>No field goal from zone 5 this time.</b> The decider die came up blank. Punt, or go for it with a run or pass.</div>`:(xZone(g)===5&&!(c&&c.k==="fg")?`<div class="xhint"><b>Zone 5.</b> Tapping Field goal rolls the decider die first: a dot means the kick is on, a blank means it is not.</div>`:""));
+  if(!c) return main+(g.down===4&&xZone(g)!==5?(xZone(g)<5?`<div class="xhint"><b>Fourth down.</b> Field goals start at zone 5, so punt or go for it with a run or pass: any gain converts, anything else is a turnover on downs.</div>`:`<div class="xhint"><b>Fourth down.</b> Punt, kick a field goal, or go for it with a run or pass: any gain converts, anything else is a turnover on downs.</div>`):"");
   const z=xZone(g), cap=9-z, k=c.k;
   const back=`<button class="btn sm" data-act="xback" style="margin-left:auto">Back</button>`;
   let body="";
@@ -1684,9 +1685,10 @@ function xCall(k){
   const g=G; if(!g.express||g.pending||g.final) return;
   UI.xsub=null; if(k==="run"||k==="pass") xDefFor(g);
   const fkey=g.log.length+"/"+g.dn+"/"+g.down;
-  if(k==="fg"&&g.down===4&&xZone(g)===5){
+  if(k==="fg"&&xZone(g)<5) return;
+  if(k==="fg"&&xZone(g)===5){
     if(g.xfg&&g.xfg.key===fkey){ if(!g.xfg.ok) return; }
-    else { xDie(ok=>{ g.xfg={key:fkey,ok}; persist(); if(ok) UI.xcall={k,key:g.log.length+"/"+g.dn}; render(); },{title:"Fourth down in zone 5: can they kick?",dotText:"Dot: the field goal is on. Enter the result.",blankText:"Blank: no field goal from here. Punt, or go for it."}); return; }
+    else { xDie(ok=>{ g.xfg={key:fkey,ok}; persist(); if(ok) UI.xcall={k,key:g.log.length+"/"+g.dn}; render(); },{title:"Zone 5: can they kick?",dotText:"Dot: the field goal is on. Enter the result.",blankText:"Blank: no field goal from here. Punt, or go for it."}); return; }
   }
   UI.xcall={k,key:g.log.length+"/"+g.dn}; render();
 }
