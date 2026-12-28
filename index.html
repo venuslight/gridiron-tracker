@@ -326,8 +326,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.28.1";
+const APP_VERSION = "0.28.2";
 const CHANGES = [
+  ["0.28.2","The Home screen has a Help and README link at the bottom."],
   ["0.28.1","A brand new install opens on the Home screen instead of the team picker, and skips the What's new note."],
   ["0.28.0","Switch between Express and full detail in the middle of a game, using the Second Season conversion guide. Full detail to Express: the yard line turns into the matching zone and it is 1st down. Express to full detail: the app shows the dice rule for your zone (a d10 or 3d6, dropping the lowest die when the sum is over 15 in zones 3 to 6), takes your roll or a yard line, and the ball is placed there on 1st down."],
   ["0.27.2","Adding a team in the library now has the same Season and Team pickers as the new-game screen, with a link to that roster on Pro Football Reference. Importing a pasted roster fills in the team name, short name, color and end zone text."],
@@ -2940,7 +2941,7 @@ function renderHome(){
     <section class="hcard"><h3>Settings</h3><p class="hint">Appearance, PDF defaults and folder saving, which keeps your games, teams and tournaments in a folder you can see.</p><div class="hbtns"><button class="btn" data-ha="settings">Open settings</button></div></section>
     <section class="hcard hoff"><h3>Seasons</h3><p class="hint">A full schedule, standings and playoffs. Coming after tournaments.</p><div class="hbtns"><button class="btn" disabled>Not yet</button></div></section>
   </div>
-  <p class="hint hfoot">${SET.save?`Saving to <b>${esc(SET.folder)}</b>${FST.last?`. Last saved ${esc(FST.last)}.`:"."}`:`Saved in this app on this computer. Turn on <button class="linkb" data-ha="settings">folder saving</button> to also keep files you can see.`}</p></main>`;
+  <p class="hint hfoot">${SET.save?`Saving to <b>${esc(SET.folder)}</b>${FST.last?`. Last saved ${esc(FST.last)}.`:"."}`:`Saved in this app on this computer. Turn on <button class="linkb" data-ha="settings">folder saving</button> to also keep files you can see.`} <a class="linkb" href="https://github.com/venuslight/gridiron-tracker#readme" target="_blank" rel="noopener">Help and README</a></p></main>`;
 }
 function stoKb(){ try{ let n=0; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); n+=k.length+(localStorage.getItem(k)||"").length; } return Math.round(n/1000); }catch(e){ return "?"; } }
 function hSettings(msg){
