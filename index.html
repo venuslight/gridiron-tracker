@@ -327,8 +327,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.29.0";
+const APP_VERSION = "0.29.1";
 const CHANGES = [
+  ["0.29.1","A white background on the midfield logo is removed. Team name bars, score chips and the touchdown banner use white text on dark team colors and dark text on light ones."],
   ["0.29.0","The default field now shows the home team's logo at midfield. It sits under the ball marker and zone shading, and fields with their own artwork are left alone."],
   ["0.28.2","The Home screen has a Help and README link at the bottom."],
   ["0.28.1","A brand new install opens on the Home screen instead of the team picker, and skips the What's new note."],
@@ -555,7 +556,7 @@ function showTD(fl,g){
     const old=document.getElementById("tdov"); if(old) old.remove();
     const T=g.teams[fl.team], reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const ov=document.createElement("div"); ov.id="tdov"; ov.setAttribute("role","status");
-    ov.innerHTML=`<div class="tdb" style="background:${T.color}"><div class="tdh">${T.logo?`<img src="${T.logo}" alt="">`:""}<div class="tdt">TOUCHDOWN</div></div><div class="tdn">${esc(T.name)}</div><div class="tdd">${esc(fl.detail||"")}</div><div class="tds">Click or press any key to continue</div></div>`;
+    ov.innerHTML=`<div class="tdb" style="background:${T.color};color:${onColor(T.color)}"><div class="tdh">${T.logo?`<img src="${T.logo}" alt="">`:""}<div class="tdt">TOUCHDOWN</div></div><div class="tdn">${esc(T.name)}</div><div class="tdd">${esc(fl.detail||"")}</div><div class="tds">Click or press any key to continue</div></div>`;
     if(!reduce){ const cols=[T.color,"#ffffff","#f2b632","#ffffff"]; let c="";
       for(let i=0;i<70;i++) c+=`<i class="cf" style="left:${Math.random()*100}%;background:${cols[i%4]};animation-duration:${2+Math.random()*2.2}s;animation-delay:${Math.random()*.8}s;transform:rotate(${Math.floor(Math.random()*360)}deg)"></i>`;
       ov.insertAdjacentHTML("beforeend",c); }
@@ -1325,7 +1326,7 @@ function leftPanel(g){
   const tab=t=>`<button class="${vt===t?"on":""}" data-act="vt" data-t="${t}" aria-pressed="${vt===t}">${live&&at===t?'<span class="pdot" title="Has the ball"></span>':""}${esc(g.teams[t].abbr)}</button>`;
   return `<section class="side ${g.poss===vt&&!g.pending&&!g.final?"hot":""}" aria-label="Player stats">
     <div class="tabs tt">${tab("a")}${tab("b")}</div>
-    <div class="teamhead" style="background:${T.color}">${T.logo?`<img class="logo" src="${T.logo}" alt="">`:""}<span>${esc(T.name.toUpperCase())}</span></div>
+    <div class="teamhead" style="background:${T.color};color:${onColor(T.color)}">${T.logo?`<img class="logo" src="${T.logo}" alt="">`:""}<span>${esc(T.name.toUpperCase())}</span></div>
     ${g.express?"":modeButtons(g,vt)}
     <div class="sidebody">${playerStats(g,vt)}</div>
     ${live&&vt!==at?`<div class="hint2">Showing the team without the ball. It switches back at the next change of possession.</div>`:""}</section>`;
@@ -1347,7 +1348,7 @@ function rightPanel(g){
 function sidePanel(g,t,side){
   const T=g.teams[t], tab=UI["tab"+side];
   return `<section class="side ${g.poss===t&&!g.pending&&!g.final?"hot":""}" aria-label="${esc(T.name)} stats">
-    <div class="teamhead" style="background:${T.color}">${T.logo?`<img class="logo" src="${T.logo}" alt="">`:""}<span>${esc(T.name.toUpperCase())}</span></div>
+    <div class="teamhead" style="background:${T.color};color:${onColor(T.color)}">${T.logo?`<img class="logo" src="${T.logo}" alt="">`:""}<span>${esc(T.name.toUpperCase())}</span></div>
     ${g.express?"":modeButtons(g,t)}
     <div class="tabs"><button class="${tab==="player"?"on":""}" data-act="tab" data-side="${side}" data-v="player">Player stats</button>
     <button class="${tab==="team"?"on":""}" data-act="tab" data-side="${side}" data-v="team">Team stats</button></div>
@@ -1444,6 +1445,43 @@ function openFieldDialog(){
   dlg.addEventListener("close",()=>{ dlg.style.width=""; },{once:true});
   dlg.showModal();
 }
+/* Text colour that reads on a team colour (white on dark colours, near-black on light ones). */
+const onColor=c=>{ c=String(c||"#333333").replace("#",""); if(c.length===3) c=c.split("").map(x=>x+x).join(""); const n=parseInt(c,16)||0; return (0.299*((n>>16)&255)+0.587*((n>>8)&255)+0.114*(n&255))/255>0.58?"#14181f":"#ffffff"; };
+/* Midfield logo: remove a white background (connected to the edges) once per logo, then redraw. */
+const CUT={}, CUTP={};
+function cutLogo(src){
+  if(!src||!/^data:image/.test(src)) return src||"";
+  if(CUT[src]) return CUT[src];
+  if(CUTP[src]) return "";
+  CUTP[src]=1;
+  const im=new Image();
+  im.onerror=()=>{ CUT[src]=src; };
+  im.onload=()=>{
+    let out=src;
+    try{
+      const k=Math.min(1,512/Math.max(im.naturalWidth,im.naturalHeight)), w=Math.max(1,Math.round(im.naturalWidth*k)), h=Math.max(1,Math.round(im.naturalHeight*k));
+      const cv=document.createElement("canvas"); cv.width=w; cv.height=h; const cx=cv.getContext("2d"); cx.drawImage(im,0,0,w,h);
+      const id=cx.getImageData(0,0,w,h), d=id.data, N=w*h, gone=new Uint8Array(N);
+      const white=i=>{ const r=d[i*4],g=d[i*4+1],b=d[i*4+2],a=d[i*4+3]; return a>200&&Math.min(r,g,b)>=232&&Math.max(r,g,b)-Math.min(r,g,b)<=28; };
+      if(d[3]>=250&&d[(w-1)*4+3]>=250){ // corners are opaque, so there may be a background to remove
+        const st=[]; const push=i=>{ if(!gone[i]&&white(i)){ gone[i]=1; st.push(i); } };
+        for(let x=0;x<w;x++){ push(x); push((h-1)*w+x); } for(let y=0;y<h;y++){ push(y*w); push(y*w+w-1); }
+        while(st.length){ const i=st.pop(), x=i%w, y=(i-x)/w; if(x>0) push(i-1); if(x<w-1) push(i+1); if(y>0) push(i-w); if(y<h-1) push(i+w); }
+        let cnt=0; for(let i=0;i<N;i++) if(gone[i]) cnt++;
+        if(cnt>N*0.02){
+          for(let i=0;i<N;i++){ if(gone[i]){ d[i*4+3]=0; continue; }
+            const x=i%w, y=(i-x)/w; const nb=(x>0&&gone[i-1])||(x<w-1&&gone[i+1])||(y>0&&gone[i-w])||(y<h-1&&gone[i+w]);
+            if(nb){ const m=Math.min(d[i*4],d[i*4+1],d[i*4+2]); if(m>190) d[i*4+3]=Math.round(255*Math.max(0,Math.min(1,(255-m)/65))); } }
+          cx.putImageData(id,0,0); out=cv.toDataURL("image/png");
+        }
+      }
+    }catch(e){ out=src; }
+    CUT[src]=out;
+    try{ if(!UI.home&&typeof render==="function") render(); }catch(e){}
+  };
+  im.src=src;
+  return "";
+}
 function fieldHtml(g){
   let m="";
   const F=curField(g), gl=F?F.gl:[8.19,91.74], bx=F&&F.box?F.box:[0,0,0,100], vt=`top:${bx[1]}%;bottom:${100-bx[3]}%`, vm=`top:${(bx[1]+bx[3])/2}%`, X=y=>gl[0]+y*(gl[1]-gl[0])/100; // goal lines as % of the field image
@@ -1464,7 +1502,7 @@ function fieldHtml(g){
     const fs=Math.min(70,470/(n*.95)), L=Math.round(Math.min(470,n*fs*.95));
     return `<div class="ez" style="${side}:0"><i style="background:${T.color}"></i><svg viewBox="0 0 103 560" preserveAspectRatio="xMidYMid meet" aria-label="${esc(txt)}"><text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-size="${fs.toFixed(1)}" textLength="${L}" lengthAdjust="spacing" transform="translate(51.5 280) rotate(${side==="left"?-90:90})">${esc(txt)}</text></svg></div>`;
   };
-  return `<div class="field" role="img" aria-label="Field">${F?"":ez("a","left")+ez("b","right")}${!F&&g.teams.b.logo?`<img class="mid" src="${g.teams.b.logo}" alt="">`:""}${m}${extra}</div>`;
+  return `<div class="field" role="img" aria-label="Field">${F?"":ez("a","left")+ez("b","right")}${(()=>{ if(F) return ""; const u=cutLogo(g.teams.b.logo); return u?`<img class="mid" src="${u}" alt="">`:""; })()}${m}${extra}</div>`;
 }
 function timeouts(T){ return `<div class="to" aria-label="Timeouts left ${T.timeouts}">${[0,1,2].map(i=>`<i class="${i<T.timeouts?"":"used"}"></i>`).join("")}</div>`; }
 const KEYS={pass:"P",run:"R",punt:"U",fg:"F",penalty:"N",fumble:"M",kickoff:"K",onside:"O",xp:"E",injury:"J",fac:"C"};
@@ -1769,11 +1807,11 @@ function render(){ if(UI.home){ if(UI.homeG&&G!==UI.homeG) UI.home=false; else {
     ${leftPanel(g)}
     <div class="center">
       <section class="score" aria-label="Scoreboard">
-        <div class="sc">${A.logo?`<img class="logo" src="${A.logo}" alt="${esc(A.name)} logo">`:""}<span class="nm" style="background:${A.color}">${esc(A.abbr)}</span><span class="pts num">${score(g,"a")}</span><span class="ball ${g.poss==="a"&&!g.final?"on":""}"></span></div>
+        <div class="sc">${A.logo?`<img class="logo" src="${A.logo}" alt="${esc(A.name)} logo">`:""}<span class="nm" style="background:${A.color};color:${onColor(A.color)}">${esc(A.abbr)}</span><span class="pts num">${score(g,"a")}</span><span class="ball ${g.poss==="a"&&!g.final?"on":""}"></span></div>
         <div class="mid">${g.express?'<div class="xbadge">EXPRESS</div>':""}<div class="clock num">${fmtClock(g.clock)} · ${ordinal(g.quarter)}</div>
           <table class="qs"><tr><th></th>${qh.map(q=>"<th>"+(q===5?"OT":q)+"</th>").join("")}</tr>
           <tr><td>${esc(A.abbr)}</td>${qh.map(q=>"<td>"+A.q[q-1]+"</td>").join("")}</tr><tr><td>${esc(B.abbr)}</td>${qh.map(q=>"<td>"+B.q[q-1]+"</td>").join("")}</tr></table></div>
-        <div class="sc r">${B.logo?`<img class="logo" src="${B.logo}" alt="${esc(B.name)} logo">`:""}<span class="nm" style="background:${B.color}">${esc(B.abbr)}</span><span class="pts num">${score(g,"b")}</span><span class="ball ${g.poss==="b"&&!g.final?"on":""}"></span></div>
+        <div class="sc r">${B.logo?`<img class="logo" src="${B.logo}" alt="${esc(B.name)} logo">`:""}<span class="nm" style="background:${B.color};color:${onColor(B.color)}">${esc(B.abbr)}</span><span class="pts num">${score(g,"b")}</span><span class="ball ${g.poss==="b"&&!g.final?"on":""}"></span></div>
       </section>
       <div style="display:flex;justify-content:space-between;align-items:center">${timeouts(A)}${sit||"<div class='sit'><b>"+(g.final?"FINAL":"")+"</b></div>"}${timeouts(B)}</div>
       ${holdBar(g)}
