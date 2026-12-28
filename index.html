@@ -94,6 +94,8 @@ th{color:var(--mute);font-weight:500;background:var(--panel2)}
 .clock{font-family:var(--fd);font-size:24px;white-space:nowrap;font-weight:600}
 .qs{margin:4px auto 0;font-size:13px}
 .qs td,.qs th{text-align:center;padding:1px 5px;background:none}
+.qs.bl td:first-child,.qs.bl th:first-child{text-align:left;padding-left:0}
+.qs.bl td:first-child img.blogo{vertical-align:middle;margin-right:6px}
 .holdbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;border:1px solid var(--accent);border-radius:8px;background:rgba(242,182,50,.1);padding:8px 12px;margin:8px 0;font-size:14px}.holdbar .hin{color:var(--muted,#9aa);font-size:12px}
 .sit{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;font-family:var(--fd);font-size:17px;letter-spacing:.03em;padding:2px 0}
 .sit span{color:var(--mute)} .sit b{color:var(--text);font-weight:600}
@@ -331,8 +333,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.32.0";
+const APP_VERSION = "0.33.0";
 const CHANGES = [
+  ["0.33.0","Box score: team logos and names in the line score are left-aligned. In games that mix Express and full detail, team totals show only the Express-style stats (zones, runs and passes, and so on) and the individual stats from full-detail plays stay in the player sections."],
   ["0.32.0","Two new penalties from the game book: offensive pass interference (10 yards, loss of down) and defensive pass interference (spot of foul, automatic first down). Picking one sets loss of down or the foul spot for you. They are listed for pass plays only."],
   ["0.31.0","Two ways to see which way the offense is going: an arrow behind the football on the field, and the possession marker next to the score is now an arrow instead of a dot. Tell me which one you prefer and I will remove the other."],
   ["0.30.0","Express field goals: the Field goal button is only available in zones 5 to 8, and a kick from zone 5 always rolls the decider die first, on any down. Hint text now says zone 5."],
@@ -2298,11 +2301,11 @@ function boxHtml(g){
   };
   const qh=[1,2,3,4].concat(A.q[4]||B.q[4]?[5]:[]);
   const tm=(l,f)=>`<tr><td>${l}</td><td>${esc(f(A))}</td><td>${esc(f(B))}</td></tr>`;
-  return `<div class="box"><h2>Box score${g.final?" (final)":""}</h2>${g.xn?`<p class="hint" style="border:0">Part of this game was played in Express mode, so player and yardage stats cover only the full-detail plays.</p>`:""}
-    <table class="qs" style="margin:0 0 6px"><tr><th></th>${qh.map(q=>"<th>"+(q===5?"OT":q)+"</th>").join("")}<th>T</th></tr>
+  return `<div class="box"><h2>Box score${g.final?" (final)":""}</h2>${g.xn?`<p class="hint" style="border:0">${xNote(g)}</p>`:""}
+    <table class="qs bl" style="margin:0 0 6px"><tr><th></th>${qh.map(q=>"<th>"+(q===5?"OT":q)+"</th>").join("")}<th>T</th></tr>
     <tr><td>${blogo(A)}${esc(A.name)}</td>${qh.map(q=>"<td>"+A.q[q-1]+"</td>").join("")}<td><b>${score(g,"a")}</b></td></tr><tr><td>${blogo(B)}${esc(B.name)}</td>${qh.map(q=>"<td>"+B.q[q-1]+"</td>").join("")}<td><b>${score(g,"b")}</b></td></tr></table>
     <h3>Team totals</h3><table><thead><tr><th></th><th>${esc(A.abbr)}</th><th>${esc(B.abbr)}</th></tr></thead><tbody>
-    ${teamRowsFor(g,"box").map(([l,f])=>tm(l,f)).join("")}${g.xn&&!hasPlayerStats(g)?"":`<tr><td>Passer rating</td><td>${teamRating(g,"a")}</td><td>${teamRating(g,"b")}</td></tr>`}
+    ${teamRowsFor(g,"box").map(([l,f])=>tm(l,f)).join("")}${g.xn?"":`<tr><td>Passer rating</td><td>${teamRating(g,"a")}</td><td>${teamRating(g,"b")}</td></tr>`}
     </tbody></table>
     ${g.half1?`<h3>By half</h3>${xHalfHtml(g)}`:""}
     <h3>Scoring</h3>${scoringTable(g)}
@@ -2333,7 +2336,7 @@ function openBox(){
 }
 function boxText(g){
   const A=g.teams.a,B=g.teams.b;
-  let s=`${A.name} ${score(g,"a")}, ${B.name} ${score(g,"b")}${g.final?" (Final)":""}\n`; if(g.xn) s+="Note: Part of this game was played in Express mode, so player and yardage stats cover only the full-detail plays.\n";
+  let s=`${A.name} ${score(g,"a")}, ${B.name} ${score(g,"b")}${g.final?" (Final)":""}\n`; if(g.xn) s+="Note: "+xNote(g)+"\n";
   s+=[1,2,3,4].map(q=>`Q${q}: ${A.abbr} ${A.q[q-1]}, ${B.abbr} ${B.q[q-1]}`).join(" | ")+"\n\nScoring:\n"+g.scoring.map(x=>`${ordinal(x.q)} ${fmtClock(x.clock)} ${g.teams[x.team].abbr} ${x.detail||x.text}`+(x.sa===undefined?"":` (${A.abbr} ${x.sa}, ${B.abbr} ${x.sb})`)).join("\n")+"\n";
   for(const t of ["a","b"]){ const T=g.teams[t]; s+=`\n${T.name}: ${T.tm.pass+T.tm.rush} total yards (${T.tm.pass} pass, ${T.tm.rush} rush), ${T.tm.fd} first downs, ${T.tm.to} turnovers\n`;
     for(const id of Object.keys(T.stats)){ const x=T.stats[id], n=nm(g,t,+id), bits=[];
@@ -2358,7 +2361,7 @@ function boxPdfLines(g,withPbp){
   for(const t of ["a","b"]){ const T=g.teams[t]; add(pad(T.name,24)+qh.map(q=>pad(T.q[q-1],5,true)).join("")+pad(score(g,t),6,true)); }
   gap(); add("TEAM TOTALS",true); add(pad("",20)+pad(A.abbr,8,true)+pad(B.abbr,8,true));
   for(const [l,f] of teamRowsFor(g,"box")) add(pad(l,20)+pad(f(A),8,true)+pad(f(B),8,true));
-  if(!(g.xn&&!hasPlayerStats(g))) add(pad("Passer rating",20)+pad(teamRating(g,"a"),8,true)+pad(teamRating(g,"b"),8,true));
+  if(!g.xn) add(pad("Passer rating",20)+pad(teamRating(g,"a"),8,true)+pad(teamRating(g,"b"),8,true));
   gap(); add("SCORING",true);
   if(!g.scoring.length) add("No scoring yet.");
   else { add(pad("Qtr",4)+pad("Time",7)+pad("Tm",5)+pad("Detail",64)+pad(A.abbr,6,true)+pad(B.abbr,6,true)); }
@@ -2467,7 +2470,7 @@ async function richBoxPdf(g,withPbp){
     const w=380, x0=M+(CW-w)/2, cw=120, mw=w-2*cw; P.ensure(15*(rows.length+3));
     P.rect(x0,P.y,cw,16,tc("a")); P.rect(x0+w-cw,P.y,cw,16,tc("b"));
     P.text(x0+cw/2,P.y+11.5,A.abbr,{size:9.5,bold:true,color:on(tc("a")),align:"center"}); P.text(x0+w-cw/2,P.y+11.5,B.abbr,{size:9.5,bold:true,color:on(tc("b")),align:"center"}); P.y+=16;
-    const cells=(g.xn&&!hasPlayerStats(g))?rows:rows.concat([["Passer rating",x=>teamRating(g,x===A?"a":"b")]]);
+    const cells=g.xn?rows:rows.concat([["Passer rating",x=>teamRating(g,x===A?"a":"b")]]);
     cells.forEach(([l,f],i)=>{ if(i%2===0) P.rect(x0,P.y,w,15,"#f4f6fa"); P.text(x0+cw/2,P.y+10.5,String(f(A)),{size:9.5,bold:true,align:"center"}); P.text(x0+cw+mw/2,P.y+10.5,l,{size:8.5,color:mute,align:"center"}); P.text(x0+w-cw/2,P.y+10.5,String(f(B)),{size:9.5,bold:true,align:"center"}); P.y+=15; });
     P.line(x0,P.y,x0+w,P.y,rule,.8);
   }
@@ -3189,8 +3192,9 @@ function teamRowsFor(g,site){
   if(!g.xn) return orig;
   const n=v=>v||0, A=g.teams.a.tm, B=g.teams.b.tm, hasY=(A.pass+A.rush+B.pass+B.rush)!==0;
   const xr=[["Zones gained",x=>n(x.tm.zr)+n(x.tm.zp)+n(x.tm.zpn)],["Gained by run",x=>n(x.tm.zr)],["Gained by pass",x=>n(x.tm.zp)],["Gained by penalty",x=>n(x.tm.zpn)],["Runs / passes",x=>n(x.tm.xr)+" / "+n(x.tm.xp)],["First downs",x=>x.tm.fd],["Turnovers",x=>x.tm.to],["Sacks taken",x=>n(x.tm.sacks)],["Penalties",x=>n(x.tm.pen)],["Punts",x=>n(x.tm.xpu)],["Field goals",x=>n(x.tm.xfgm)+"/"+n(x.tm.xfga)],[site==="bars"?"Possession":"Time of possession",x=>fmtTop(x.tm.top)]];
-  return hasY?orig.slice(0,3).concat(xr):xr;
+  return xr;
 }
+const xNote=g=>hasPlayerStats(g)?"Part of this game was played in Express mode. Team totals show Express-style stats, and individual stats cover only the full-detail plays.":"This game was played in Express mode, so team stats are by zones and there are no individual stats.";
 const hasPlayerStats=g=>["a","b"].some(t=>Object.keys(g.teams[t].stats||{}).length>0);
 function xDriveCells(g,d,i){ return [String(i+1),g.teams[d.t].abbr,`${ordinal(d.q)} ${fmtClock(d.c)}`,d.spot===null?"":d.full?fdOwn(d.spot):zlabel(g,d.t,d.spot),String(d.plays),d.full?d.yds+" yd":d.zones+" zn",fmtTop(d.secs),d.res]; }
 function xDrivesHtml(g){
