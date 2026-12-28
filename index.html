@@ -326,8 +326,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.28.0";
+const APP_VERSION = "0.28.1";
 const CHANGES = [
+  ["0.28.1","A brand new install opens on the Home screen instead of the team picker, and skips the What's new note."],
   ["0.28.0","Switch between Express and full detail in the middle of a game, using the Second Season conversion guide. Full detail to Express: the yard line turns into the matching zone and it is 1st down. Express to full detail: the app shows the dice rule for your zone (a d10 or 3d6, dropping the lowest die when the sum is over 15 in zones 3 to 6), takes your roll or a yard line, and the ball is placed there on 1st down."],
   ["0.27.2","Adding a team in the library now has the same Season and Team pickers as the new-game screen, with a link to that roster on Pro Football Reference. Importing a pasted roster fills in the team name, short name, color and end zone text."],
   ["0.27.1","Adding or editing a team: once a logo is loaded, a larger copy appears under it with color swatches taken from the logo. Click a swatch, or click any spot on the picture, to set the team color. Where the app allows it there is also a Pick from the screen button."],
@@ -3291,14 +3292,13 @@ document.addEventListener("keydown",e=>{
 const had=load(); if(!had){ G=newGame(DEMO.a,DEMO.b); }
 let autoFieldMsg=false;
 if(had&&G.field===undefined){ const ab=[G.teams.a.abbr,G.teams.b.abbr]; if(ab.includes("SF")&&ab.includes("MIA")){ G.field={id:"ss84",left:G.teams.a.abbr==="SF"?"a":"b"}; persist(); autoFieldMsg=true; } }
-UI.home=!!had; render();
+UI.home=true; render();
 setTimeout(()=>{ try{
-  if(SET.seen===APP_VERSION) return; let n=CHANGES.findIndex(c=>c[0]===SET.seen); if(n<0) n=3; n=Math.min(n,6);
+  if(SET.seen===APP_VERSION) return; if(!SET.seen){ SET.seen=APP_VERSION; setStore(); return; } let n=CHANGES.findIndex(c=>c[0]===SET.seen); if(n<0) n=3; n=Math.min(n,6);
   if(dlg.open) return; SET.seen=APP_VERSION; setStore(); if(!n) return;
   tShow(`<h2>What's new in v${APP_VERSION}</h2>${CHANGES.slice(0,n).map(c=>`<p class="hint" style="border:0;padding:4px 0"><b>${esc(c[0])}</b> ${esc(c[1])}</p>`).join("")}<div class="acts"><button type="button" class="btn pri" data-ha="close">Got it</button></div>`,"min(640px,96vw)");
 }catch(e){} },900);
 if(autoFieldMsg) toast("This game now uses the 1984 Super Bowl field. Change it any time in Game tools, Field.",true);
-if(!had) openTeams(true);
 /* Desktop app: when installed from the Claude desktop app the page gets its own window with no browser bar; elsewhere it offers to install. */
 (async()=>{
   try{
