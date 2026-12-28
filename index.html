@@ -335,8 +335,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.39.1";
+const APP_VERSION = "0.39.2";
 const CHANGES = [
+  ["0.39.2","Fix: the time beside an incomplete pass now shows the clock after the play, like other plays."],
   ["0.39.1","When a penalty wipes out a play, the play-by-play shows only the penalty, not the play result you entered."],
   ["0.39.0","The box score (screen, text and PDF) now lists scoring, drives, the drive chart, then the first and second half as team stats tables, like the Team stats tab. Punt: with Coffin corner checked, you enter the yard line where the ball is downed (the opponent's side) instead of the length, and it counts as no return."],
   ["0.38.0","Team stats tab, new order: team stats, drives, drive chart, then the first half and second half, each as its own team stats table. (The box score is unchanged.)"],
@@ -819,10 +820,10 @@ H.pass = (g,v)=>{
     return;
   }
   if(v.incomplete){
+    tick(g,v.secs);
     addLog(g,`${pre} ${nm(g,off,v.passer)} pass incomplete${ts?" intended for "+nm(g,off,v.target):""}.`);
     const dwn=g.down; g.drive.plays++; g.down++;
     if(dwn===3) T.tm.t3a++;
-    tick(g,v.secs);
     if(g.down>4){ addLog(g,"Turnover on downs."); g.poss=def; g.ball=100-g.ball; g.down=1; g.toGo=Math.min(10,100-g.ball); newDrive(g,def); }
     return;
   }
