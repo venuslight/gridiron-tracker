@@ -335,8 +335,10 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.39.2";
+const APP_VERSION = "0.39.4";
 const CHANGES = [
+  ["0.39.4","Importing a teams file again now fills in logos for teams that have none."],
+  ["0.39.3","Penalty rows: the penalty now comes first, then the team, which fills in from the penalty you pick."],
   ["0.39.2","Fix: the time beside an incomplete pass now shows the clock after the play, like other plays."],
   ["0.39.1","When a penalty wipes out a play, the play-by-play shows only the penalty, not the play result you entered."],
   ["0.39.0","The box score (screen, text and PDF) now lists scoring, drives, the drive chart, then the first and second half as team stats tables, like the Team stats tab. Punt: with Coffin corner checked, you enter the yard line where the ball is downed (the opponent's side) instead of the length, and it counts as no return."],
@@ -1938,9 +1940,9 @@ function sel(id,label,opts){ return fld(id,label,`<select id="${id}">${opts}</se
 /* ---- Penalties: one or more rows (each: team, penalty, yards), resolved as offsetting or by the difference ---- */
 function penRow(g,off,def,n,kick){
   const idx=PEN.findIndex(p=>p[5]==="3a"), p0=PEN[0];
-  return `<div class="prow grid" style="grid-template-columns:1.3fr 2.2fr .8fr auto;align-items:end;margin-bottom:8px">
-    <div class="f"><label>Against</label><select class="pa"><option value="off">${esc(g.teams[off].name)} (${kick?"kicking team":"offense"})</option><option value="def">${esc(g.teams[def].name)} (${kick?"receiving team":"defense"})</option></select></div>
+  return `<div class="prow grid" style="grid-template-columns:2.2fr 1.3fr .8fr auto;align-items:end;margin-bottom:8px">
     <div class="f"><label>Penalty</label><select class="pt">${penOptions(kick)}</select></div>
+    <div class="f"><label>Against</label><select class="pa"><option value="off">${esc(g.teams[off].name)} (${kick?"kicking team":"offense"})</option><option value="def">${esc(g.teams[def].name)} (${kick?"receiving team":"defense"})</option></select></div>
     <div class="f"><label>Yards</label><input type="number" class="py" min="0" max="50" value="${p0[1]}"></div>
     <div class="f"><button type="button" class="btn sm" data-x="rmpen" ${n?"":'style="visibility:hidden"'}>Remove</button></div></div>`;
 }
@@ -2894,7 +2896,7 @@ function tFileOpen(){
   dlg.querySelector("#tfo").onchange=async e=>{
     try{
       const d=JSON.parse(await e.target.files[0].text());
-      if(d.kind==="teams"&&Array.isArray(d.teams)){ let n=0; d.teams.forEach(t=>{ if(t&&t.name&&t.csv&&!TS.teams.some(x=>x.id===t.id)){ TS.teams.push(t); n++; } }); tSave(); TUI.err=n+" team"+(n===1?"":"s")+" added."; tLib(); return; }
+      if(d.kind==="teams"&&Array.isArray(d.teams)){ let n=0,m=0; d.teams.forEach(t=>{ if(!t||!t.name||!t.csv) return; const x=TS.teams.find(x=>x.id===t.id); if(!x){ TS.teams.push(t); n++; } else if(!x.logo&&t.logo){ x.logo=t.logo; m++; } }); const ok=tSave(); TUI.err=n+" team"+(n===1?"":"s")+" added"+(m?", "+m+" logo"+(m===1?"":"s")+" filled in":"")+"."+(ok?"":" Not saved: app storage is full."); tLib(); return; }
       if(d.kind==="tournament"&&d.tourney&&d.tourney.matches){ const T=d.tourney; if(tGet(T.id)){ T.id=tNewId(); T.name+=" (copy)"; } Object.keys(T.defs).forEach(k=>{ if(!TS.teams.some(x=>x.id===k)) TS.teams.push(Object.assign({id:k},T.defs[k])); }); TS.tourneys.unshift(T); tSave(); tView(T.id); return; }
       throw new Error("This is not a tournament or teams file from this app.");
     }catch(ex){ dlg.querySelector(".err").textContent=ex.message; }
