@@ -102,6 +102,11 @@ th{color:var(--mute);font-weight:500;background:var(--panel2)}
 .sit span{color:var(--mute)} .sit b{color:var(--text);font-weight:600}
 .to{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--mute)}
 .to i{width:11px;height:11px;border-radius:50%;background:var(--accent)} .to i.used{background:var(--line)}
+.tobtn{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px;cursor:pointer;font:inherit;font-size:12px;color:var(--mute)}
+.tobtn:hover{border-color:var(--accent);color:var(--text)}
+.edp{font:inherit;font-size:11.5px;color:var(--mute);background:none;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-left:4px;cursor:pointer}
+.edp:hover{color:var(--text);border-color:var(--accent)}
+.tg>div{min-width:0}.tg .grid input,.tg .grid select{min-width:0;width:100%}
 .field{position:relative;width:min(100%,calc(40vh*var(--fieldar,2.2464)));margin:0 auto;aspect-ratio:var(--fieldar,1258/560);border-radius:4px;background:var(--turf) var(--fieldimg) center/100% 100% no-repeat;overflow:hidden}
 .field .band{position:absolute;top:0;bottom:0;background:var(--turf2)}
 .field .ez{position:absolute;top:0;bottom:0;width:8.19%}
@@ -335,8 +340,9 @@ const DEMO = {
 /* ---------- Pure game logic ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const SET0 = {kickFrom:35, tbTo:30, oobTo:40};
-const APP_VERSION = "0.39.4";
+const APP_VERSION = "0.40.0";
 const CHANGES = [
+  ["0.40.0","New game can use a team from your library. Your other games are kept under Saved games, so starting a new one no longer erases the last. Multi-game injuries carry into a team's next tournament game. Bracket rounds are named correctly and bye teams show. The box score opens at the top. You can edit an earlier play from Recent plays or Play by play (plays entered from this version on). Click the timeout dots to call a timeout."],
   ["0.39.4","Importing a teams file again now fills in logos for teams that have none."],
   ["0.39.3","Penalty rows: the penalty now comes first, then the team, which fills in from the penalty you pick."],
   ["0.39.2","Fix: the time beside an incomplete pass now shows the clock after the play, like other plays."],
@@ -559,7 +565,7 @@ function newTeamState(def){
     q:[0,0,0,0,0],stats:{},tm:{pass:0,rush:0,fd:0,to:0,sacks:0,pen:0,penyd:0,t3a:0,t3c:0,pts:0,top:0}};
 }
 function newGame(defA, defB){
-  return {v:1,teams:{a:newTeamState(defA),b:newTeamState(defB)},quarter:1,clock:900,poss:"a",down:1,toGo:10,ball:25,
+  return {v:1,id:Math.random().toString(36).slice(2,8)+Date.now().toString(36),teams:{a:newTeamState(defA),b:newTeamState(defB)},quarter:1,clock:900,poss:"a",down:1,toGo:10,ball:25,
     pending:"coin",set:Object.assign({},SET0),mode:{a:"normal",b:"normal"},kick:null,openKick:null,log:[],scoring:[],drive:{team:"a",plays:0,yds:0},final:false,lastPlay:null};
 }
 function st(g,t,id){ const T=g.teams[t]; return T.stats[id] || (T.stats[id]=blankStats()); }
@@ -1246,9 +1252,9 @@ let PWARN=0;
 const snapG=g=>JSON.stringify(g).replace(/"logo":"data:[^"]*"/g,'"logo":""');
 function relogo(n,o){ try{ ["a","b"].forEach(t=>{ if(n.teams&&o.teams&&!n.teams[t].logo) n.teams[t].logo=o.teams[t].logo||""; }); }catch(e){} }
 function load(){ try{ const d=JSON.parse(localStorage.getItem(KEY)||"null"); if(d&&d.g&&d.g.v===1){ G=d.g; HIST=d.h||[]; return true; } }catch(e){} return false; }
-function apply(kind,v){
-  const copy=clone(G);
-  try{
+/* Work out what a play does to a given state, without touching the game on screen. f is what was typed in the form, kept so the play can be edited. */
+function applyCore(base,kind,v,f){
+    const copy=clone(base); copy.act=null;
     copy.prevTick=copy.lastTick||null; copy.lastTick=null; const n0=copy.log.length; copy.tdFlash=null; copy.zeroTick=null; if(kind!=="timeout") copy.hold=null;
     copy.logTeam=(kind==="coin"||kind==="choose"||kind==="xmode")?null:((kind==="kickoff"||kind==="onside"||kind==="xkick"||kind==="xonside")?copy.kick:copy.poss)||null;
     topBackfill(copy); copy.topT=(kind==='kickoff'||kind==='onside'||kind==='xkick'||kind==='xonside')?(copy.kick?other(copy.kick):copy.poss):copy.poss;
@@ -1269,10 +1275,86 @@ function apply(kind,v){
       if(f.mode!=="off"&&(f.q!==copy.quarter||f.rs)){ facShuffle(f); f.q=copy.quarter; f.rs=false; } else if(f.q!==copy.quarter) f.q=copy.quarter; }
     if(copy.lastTick){ copy.lastTick.logN=copy.log.length-n0; copy.lastTick.kind=kind; }
     copy.prevTick=null;
+    copy.seq=(base.seq||0)+1; copy.act={k:kind,v:v===undefined?null:clone(v),f:f||null,s:copy.seq};
+    for(let i=0;i<copy.log.length-n0;i++) copy.log[i].s=copy.seq;
+    return {copy,tw};
+}
+function apply(kind,v,f){
+  try{
+    const {copy,tw}=applyCore(G,kind,v,f);
     HIST.push(snapG(G)); if(HIST.length>100) HIST.shift();
     const fl=copy.tdFlash; copy.tdFlash=null; const kn=copy.killNote; copy.killNote=null;
     const qprev=G.quarter; G=copy; persist(); render(); try{ qPrompt(qprev,copy); }catch(e){} if(fl) showTD(fl,copy); if(tw) toast("Two-minute warning: the clock stops at 2:00.",true); if(kn) toast(kn,true); return true;
   }catch(e){ toast("That play could not be saved: "+e.message); return false; }
+}
+/* ---------- Edit an earlier play ---------- */
+const ACTS=new Map(); let LIVE=null;
+function actAt(k){ // the action that led from HIST[k] to the state after it
+  if(k===HIST.length-1) return G.act||null;
+  const str=HIST[k+1]; let a=ACTS.get(str);
+  if(a===undefined){ try{ a=JSON.parse(str).act||null; }catch(e){ a=null; } ACTS.set(str,a); if(ACTS.size>250) ACTS.delete(ACTS.keys().next().value); }
+  return a;
+}
+function editable(){ const m=new Map(); for(let k=HIST.length-1;k>=0;k--){ const a=actAt(k); if(!a||!a.s) break; if(a.f) m.set(a.s,k); } return m; }
+function editBtns(g){ const ed=editable(), done=new Set();
+  return l=>{ if(!l.s||!ed.has(l.s)||done.has(l.s)||/^(End of|Final|Overtime|Two-minute)/.test(l.text)) return ""; done.add(l.s); return ` <button type="button" class="edp" data-act="edit" data-s="${l.s}" title="Edit this play">Edit</button>`; }; }
+function formSnap(){
+  const rows=[...dlg.querySelectorAll("#prows .prow")], el=[];
+  dlg.querySelectorAll("form input, form select").forEach(e=>{
+    if(e.type==="file"||e.classList.contains("cb")) return;
+    const key=e.id?e.id:(e.closest(".prow")?"."+e.className+"@"+rows.indexOf(e.closest(".prow")):null); if(!key) return;
+    el.push([key,e.type==="checkbox"?e.checked:e.value]); });
+  return {rows:rows.length,el};
+}
+function formFill(s){
+  const add=dlg.querySelector('[data-x="addpen"]'); while(add&&dlg.querySelectorAll("#prows .prow").length<s.rows) add.click();
+  const get=k=>{ if(k[0]!==".") return dlg.querySelector("#"+k); const [c,n]=k.slice(1).split("@"), r=dlg.querySelectorAll("#prows .prow")[+n]; return r&&r.querySelector("."+c); };
+  const fire=(e,t)=>e.dispatchEvent(new Event(t,{bubbles:true}));
+  s.el.forEach(([k,v])=>{ const e=get(k); if(!e) return; if(e.type==="checkbox"){ if(e.checked!==v){ e.checked=v; fire(e,"change"); } } else if(e.value!==v){ e.value=v; fire(e,"change"); } });
+  // second pass: the changes above can refill lists and reset numbers, so put the typed values back
+  s.el.forEach(([k,v])=>{ const e=get(k); if(!e) return; if(e.type==="checkbox") e.checked=v; else if(e.value!==v){ e.value=v; if(k==="secs") fire(e,"input"); } });
+  dlg.querySelectorAll("select.pl").forEach(cbSync);
+}
+function editDone(){ if(LIVE){ G=LIVE; LIVE=null; } }
+function editPlay(seq){
+  const k=editable().get(seq); if(k===undefined){ toast("That play can't be edited any more."); return; }
+  const act=actAt(k), state=JSON.parse(HIST[k]); relogo(state,G);
+  clearTimeout(FTIMER); LIVE=G; G=state; // the form reads the game as it stood before the play
+  dlg.addEventListener("close",()=>{ editDone(); folderSoon(); },{once:true});
+  try{ openForm(act.k,{k,act}); }catch(ex){ editDone(); toast("Could not open that play: "+ex.message); }
+}
+/* Redo the edited play, then every play after it. Stops where a later play no longer makes sense. */
+function replayEdit(k,v,f){
+  const orig=HIST.map(x=>JSON.parse(x)); orig.push(clone(G)); orig.forEach(o=>relogo(o,G));
+  const keep=(S,o)=>{ for(const key of ["mode","kill","set","fac","recent","field","tm","id"]){ if(o[key]!==undefined) S[key]=o[key]===null?null:clone(o[key]); else delete S[key]; } };
+  const hist=HIST.slice(0,k);
+  let S=applyCore(orig[k],orig[k+1].act.k,v,f).copy; hist.push(snapG(orig[k]));
+  let j=k+1;
+  for(;j<orig.length-1;j++){
+    const a=orig[j+1].act, o=orig[j];
+    if(!a||S.pending!==o.pending||S.poss!==o.poss||(o.pending&&S.kick!==o.kick)) break;
+    const base=clone(S); keep(base,o);
+    let r; try{ r=applyCore(base,a.k,a.v,a.f); }catch(e){ break; }
+    hist.push(snapG(base)); S=r.copy;
+  }
+  const dropped=orig.length-1-j;
+  keep(S,Object.assign({},G,{tm:S.tm})); S.tdFlash=null; S.killNote=null; S.hold=dropped?null:S.hold;
+  return {S,hist,dropped,first:dropped?(orig[j+1].log[0]||{}).text||"":""};
+}
+/* A finished tournament game that was edited: bring the recorded result into line. */
+function tResync(g){
+  if(!g.tm) return;
+  const T=tGet(g.tm.t), m=T&&T.matches.find(x=>x.id===g.tm.m), rec=m&&T.games[m.id]; if(!rec||rec.id!==g.id) return;
+  const sa=score(g,"a"), sb=score(g,"b"), w=g.final&&sa!==sb?(sa>sb?g.tm.a:g.tm.b):null;
+  if(w&&w===m.w){ const c=clone(g); c.teams.a.logo=""; c.teams.b.logo=""; T.games[m.id]=c; m.sa=g.tm.a===m.a?sa:sb; m.sb=g.tm.a===m.a?sb:sa; g.tm.done=true; tSave(); return; }
+  try{ tClear(T.id,m.id); }catch(e){ throw new Error("This change would alter a tournament result, and a later game already has a result. Clear that one first."); }
+  g.tm.done=false; tSave();
+}
+function commitEdit(r){
+  tResync(r.S);
+  if(r.dropped){ try{ localStorage.setItem(RKEY,snapG(G)); }catch(e){} }
+  G=r.S; HIST=r.hist; persist(); render();
+  toast(r.dropped?`Play changed. ${r.dropped} later entr${r.dropped===1?"y was":"ies were"} removed; Play history can bring back the old version.`:"Play changed. The plays after it were updated.",true);
 }
 function undo(){
   if(!HIST.length){ toast("Nothing to undo."); return; }
@@ -1374,9 +1456,9 @@ function rightPanel(g){
     body=`<div class="bars">${teamBars(g)}${(g.xd||[]).length?`${S("Drives")}${xDrivesHtml(g)}<p class="hint" style="border:0">${esc(xDriveSummary(g))}</p>${S("Drive chart")}${xChartHtml(g)}`:""}${hd?`${S("First half")}${teamBars(g,1)}${S("Second half")}${teamBars(g,2)}${(g.teams.a.q[4]||g.teams.b.q[4])?'<p class="hint" style="border:0">Overtime is not counted in these two halves.</p>':""}`:""}</div>`; }
   else {
     const all=UI.logAll, groups=[]; for(const l of g.log){ let c=groups[groups.length-1]; if(!c||c.q!==l.q){ c={q:l.q,items:[]}; groups.push(c); } c.items.push(l); }
-    const shown=groups.filter(gr=>all||gr.q===g.quarter);
+    const shown=groups.filter(gr=>all||gr.q===g.quarter), eb=editBtns(g);
     body=`<div class="logfilt"><button class="btn ${!all?"pri":""}" data-act="logf" data-v="q" aria-pressed="${!all}">This quarter</button><button class="btn ${all?"pri":""}" data-act="logf" data-v="all" aria-pressed="${all}">Whole game</button></div>`
-      +(shown.length?shown.map(gr=>`${all||gr.items.length?`<h5>${ordinal(gr.q)==="5th"?"Overtime":ordinal(gr.q)+" quarter"}</h5>`:""}${gr.items.map(l=>`<p class="${l.score?"sc2":l.sum?"sum":""}"><span class="t">${fmtClock(l.clock)}</span>${esc(lteam(g,l)+l.text)}</p>`).join("")}`).join(""):`<p class="empty" style="padding:10px">No plays yet.</p>`);
+      +(shown.length?shown.map(gr=>`${all||gr.items.length?`<h5>${ordinal(gr.q)==="5th"?"Overtime":ordinal(gr.q)+" quarter"}</h5>`:""}${gr.items.map(l=>`<p class="${l.score?"sc2":l.sum?"sum":""}"><span class="t">${fmtClock(l.clock)}</span>${esc(lteam(g,l)+l.text)}${eb(l)}</p>`).join("")}`).join(""):`<p class="empty" style="padding:10px">No plays yet.</p>`);
   }
   return `<section class="side rt" aria-label="Recent plays and team stats">
     <div class="tabs sm"><button class="${tab==="plays"?"on":""}" data-act="tab" data-side="R" data-v="plays">Recent plays</button><button class="${tab==="team"?"on":""}" data-act="tab" data-side="R" data-v="team">Team stats</button></div>
@@ -1542,7 +1624,10 @@ function fieldHtml(g){
   };
   return `<div class="field" role="img" aria-label="Field">${F?"":ez("a","left")+ez("b","right")}${(()=>{ if(F) return ""; const u=cutLogo(g.teams.b.logo); return u?`<img class="mid" src="${u}" alt="">`:""; })()}${m}${extra}</div>`;
 }
-function timeouts(T){ return `<div class="to" aria-label="Timeouts left ${T.timeouts}">${[0,1,2].map(i=>`<i class="${i<T.timeouts?"":"used"}"></i>`).join("")}</div>`; }
+function timeouts(g,t){ const T=g.teams[t], n=T.timeouts, dots=[0,1,2].map(i=>`<i class="${i<n?"":"used"}"></i>`).join("");
+  return !g.express&&!g.final&&!["coin","choose","final","ot"].includes(g.pending)&&n>0
+    ? `<button type="button" class="to tobtn" data-act="to" data-t="${t}" title="Call a timeout for ${esc(T.abbr)}" aria-label="Call a timeout for ${esc(T.name)}. ${n} left">${dots}<span>Timeout</span></button>`
+    : `<div class="to" aria-label="${esc(T.abbr)} timeouts left ${n}">${dots}</div>`; }
 const KEYS={pass:"P",run:"R",punt:"U",fg:"F",penalty:"N",fumble:"M",kickoff:"K",onside:"O",xp:"E",injury:"J",fac:"C"};
 const kb = k => KEYS[k]?`<kbd>${KEYS[k]}</kbd>`:"";
 function modeButtons(g,t){
@@ -1637,7 +1722,8 @@ function scoringTable(g){
 function bottom(g){
   const tabs=[["log","Play by play"],["scoring","Scoring summary"],["inj","Game tools"]];
   let body="";
-  if(UI.bot==="log") body=g.log.length?g.log.map(l=>`<p class="${l.score?"sc2":l.sum?"sum":""}"><span class="t">${ordinal(l.q)} ${fmtClock(l.clock)}</span>${esc(lteam(g,l)+l.text)}</p>`).join(""):`<p class="empty">No plays yet.</p>`;
+  const eb=UI.bot==="log"?editBtns(g):null;
+  if(UI.bot==="log") body=g.log.length?g.log.map(l=>`<p class="${l.score?"sc2":l.sum?"sum":""}"><span class="t">${ordinal(l.q)} ${fmtClock(l.clock)}</span>${esc(lteam(g,l)+l.text)}${eb(l)}</p>`).join(""):`<p class="empty">No plays yet.</p>`;
   if(UI.bot==="scoring") body=scoringTable(g);
   if(UI.bot==="inj") body=`<p style="display:flex;flex-wrap:wrap;gap:8px;border:0">
     ${g.express?"":`<button class="btn" data-act="to" data-t="a">Timeout ${esc(g.teams.a.abbr)}</button><button class="btn" data-act="to" data-t="b">Timeout ${esc(g.teams.b.abbr)}</button>
@@ -1852,7 +1938,7 @@ function render(){ if(UI.home){ if(UI.homeG&&G!==UI.homeG) UI.home=false; else {
           <tr><td>${esc(A.abbr)}</td>${qh.map(q=>"<td>"+A.q[q-1]+"</td>").join("")}</tr><tr><td>${esc(B.abbr)}</td>${qh.map(q=>"<td>"+B.q[q-1]+"</td>").join("")}</tr></table></div>
         <div class="sc r">${B.logo?`<img class="logo" src="${B.logo}" alt="${esc(B.name)} logo">`:""}<span class="nm" style="background:${B.color};color:${onColor(B.color)}">${esc(B.abbr)}</span><span class="pts num">${score(g,"b")}</span><span class="ball ${g.poss==="b"&&!g.final?"on":""} ${dirOf(g,"b")}"></span></div>
       </section>
-      <div style="display:flex;justify-content:space-between;align-items:center">${timeouts(A)}${sit||"<div class='sit'><b>"+(g.final?"FINAL":"")+"</b></div>"}${timeouts(B)}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center">${timeouts(g,"a")}${sit||"<div class='sit'><b>"+(g.final?"FINAL":"")+"</b></div>"}${timeouts(g,"b")}</div>
       ${holdBar(g)}
       ${fieldHtml(g)}
       ${playButtons(g)}
@@ -2070,7 +2156,7 @@ function wireRoll(){
     while(box.children.length>4) box.removeChild(box.firstChild);
   };
 }
-function openForm(kind){
+function openForm(kind,ed){
   const g=G, off=g.poss, def=other(off), k=g.kick, r=k?other(k):null;
   let html="", wire=()=>{}, collect=null, title="";
   const showAllBox=id=>chk(id,"Show everyone");
@@ -2192,12 +2278,22 @@ function openForm(kind){
   dlg.innerHTML=html; dlg.querySelectorAll("select.pl").forEach(cbSync); wire();
   { const h2=dlg.querySelector("form h2");
     if(h2&&!["injury","adjust"].includes(kind)) h2.insertAdjacentHTML("afterend",rollRowHtml());
-    if(h2&&(kind==="pass"||kind==="run")){ const bn=facBanner(G); if(bn) h2.insertAdjacentHTML("afterend",bn); }
+    if(h2&&!ed&&(kind==="pass"||kind==="run")){ const bn=facBanner(G); if(bn) h2.insertAdjacentHTML("afterend",bn); }
     wireRoll(); }
   const form=dlg.querySelector("form"), err=dlg.querySelector(".err");
   dlg.querySelector('[data-x="close"]').onclick=()=>dlg.close();
-  form.onsubmit=e=>{ e.preventDefault(); try{ const v=collect(); noteRecentPrep(); if(apply(kind,v)){ noteRecent(); dlg.close(); } }catch(ex){ err.textContent=ex.message; } };
+  let warned="";
+  form.onsubmit=e=>{ e.preventDefault(); try{ const v=collect();
+    if(!ed){ const f=formSnap(); noteRecentPrep(); if(apply(kind,v,f)){ noteRecent(); dlg.close(); } return; }
+    const f=formSnap(), sig=JSON.stringify(f), state=G; G=LIVE; let r;
+    try{ r=replayEdit(ed.k,v,f);
+      if(r.dropped&&warned!==sig){ warned=sig; err.textContent=`With this change the last ${r.dropped} entr${r.dropped===1?"y":"ies"} no longer fit${r.dropped===1?"s":""} (starting with: ${r.first}) Press Save change again to remove ${r.dropped===1?"it":"them"}, or Cancel.`; G=state; return; }
+      commitEdit(r); LIVE=null; dlg.close(); }
+    catch(ex){ G=state; throw ex; }
+  }catch(ex){ err.textContent=ex.message; } };
+  if(ed){ const h2=dlg.querySelector("form h2"); if(h2) h2.insertAdjacentHTML("afterbegin","Edit: "); dlg.querySelector('[data-x="save"]').textContent="Save change"; }
   dlg.showModal();
+  if(ed) formFill(ed.act.f);
   { const first=dlg.querySelector("form .cb, form input:not([type=checkbox]):not([type=hidden]):not([type=file]), form select"); if(first&&!first.closest(".rollrow")) first.focus(); } // start on the first field, not the Roll dice button
   const af=document.activeElement; if(af&&af.classList&&af.classList.contains("cb")) cbClose(af); // don't open the list just because the form opened
 }
@@ -2264,7 +2360,9 @@ function openTeams(first){
   const logos={a:defs.a.logo||"",b:defs.b.logo||""};
   const fp=fieldPicker(first?null:G);
   const years=[];for(let y=2026;y>=1950;y--) years.push(y);
+  const lib=TS.teams.slice().sort((x,y)=>x.name.localeCompare(y.name));
   const block=t=>`<div><h3>${t==="a"?"Team on the left":"Team on the right (home)"}</h3>
+    ${lib.length?sel(t+"lib","From your team library",`<option value="">Choose a team…</option>${lib.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join("")}`):""}
     <div class="pfr"><div class="grid">${sel(t+"y","Season",years.map(y=>`<option>${y}</option>`).join(""))}${sel(t+"t","Team",FRANCHISES.map(f=>`<option value="${f[0]}">${f[1]}</option>`).join(""))}</div>
       <p class="hint" style="margin:0 0 8px"><a id="${t}link" href="#" target="_blank" rel="noopener">Open this roster on Pro Football Reference</a>. Copy the roster table (or use Share &amp; Export, Get table as CSV), paste it below, and press Import.</p>
       ${fld(t+"p","Paste the roster table here",`<textarea id="${t}p" spellcheck="false" placeholder="No.  Player  Age  Pos  G  GS …"></textarea>`)}
@@ -2278,7 +2376,7 @@ function openTeams(first){
   dlg.innerHTML=`<form method="dialog" novalidate><h2>${first?"Set up the game":"Teams and rosters"}</h2>
     <div class="tg">${block("a")}${block("b")}</div>
     ${fp.html}
-    <p class="hint">Positions use QB, HB, FB, WR, TE, OT, OG, C, DE, DT, LB, DB, K, P. Starters (most games started) are listed first. ${first?"":"Saving new teams starts a new game."}</p>
+    <p class="hint">Positions use QB, HB, FB, WR, TE, OT, OG, C, DE, DT, LB, DB, K, P. Starters (most games started) are listed first. ${first?"":"Saving new teams starts a new game. The current one is kept in Saved games."}</p>
     <p class="err" role="alert"></p><div class="acts">${first?"":`<button type="button" class="btn" data-x="close">Cancel</button>`}<button type="submit" class="btn pri">${first?"Start game":"Start new game with these teams"}</button></div></form>`;
   const err=dlg.querySelector(".err");
   ["a","b"].forEach((t,i)=>{
@@ -2287,6 +2385,9 @@ function openTeams(first){
     D("t").value=i?"clt":"nor"; D("y").value="2006";
     const link=()=>{ D("link").href=`https://www.pro-football-reference.com/teams/${D("t").value}/${D("y").value}_roster.htm`; };
     D("t").onchange=link; D("y").onchange=link; link();
+    if(D("lib")) D("lib").onchange=e=>{ const d=TS.teams.find(x=>x.id===e.target.value); if(!d) return;
+      D("n").value=d.name; D("b").value=d.abbr; D("c").value=d.color; D("e").value=d.ez||deriveEz(d.name); D("r").value=d.csv;
+      logos[t]=d.logo||""; const pv=D("lp"); if(d.logo){ pv.src=d.logo; pv.style.display=""; } else { pv.removeAttribute("src"); pv.style.display="none"; } err.textContent=""; };
     D("imp").onclick=()=>{
       try{
         const csv=pfrToCsv(D("p").value); parseRoster(csv);
@@ -2310,7 +2411,7 @@ function openTeams(first){
     e.preventDefault();
     try{
       const mk=t=>({name:dlg.querySelector("#"+t+"n").value.trim()||"Team "+t.toUpperCase(),abbr:(dlg.querySelector("#"+t+"b").value.trim()||t.toUpperCase()).toUpperCase(),color:dlg.querySelector("#"+t+"c").value,logo:logos[t],ez:dlg.querySelector("#"+t+"e").value.trim(),csv:dlg.querySelector("#"+t+"r").value});
-      const fv=fp.get(dlg); G=newGame(mk("a"),mk("b")); G.field=fv; HIST=[]; persist(); render(); dlg.close(); openFacSetup();
+      const fv=fp.get(dlg), ng=newGame(mk("a"),mk("b")); ng.field=fv; const kept=setGame(ng,[]); UI.home=false; render(); dlg.close(); openFacSetup(); if(kept) toast("Your other game is in Saved games on the Home screen.",true);
     }catch(ex){ err.textContent=ex.message; }
   };
   dlg.addEventListener("close",()=>{ dlg.style.width=""; },{once:true});
@@ -2351,7 +2452,7 @@ function boxHtml(g){
     ${boxStatRows(g)}`}
     <h3>Play-by-play</h3>${pbpHtml(g)}</div>`;
 }
-function injLine(g,i){ return `${g.teams[i.t].abbr} ${nm(g,i.t,i.id)}: ${i.games?"rest of the game + "+i.games+" more game"+(i.games>1?"s":""):{series:"rest of the series",quarter:"rest of the quarter",game:"rest of the game"}[i.kind]} (${ordinal(i.q)} ${fmtClock(i.clock)})`; }
+function injLine(g,i){ if(i.carried) return `${g.teams[i.t].abbr} ${nm(g,i.t,i.id)}: out from an earlier game${i.games?", plus "+i.games+" more game"+(i.games>1?"s":""):""}`; return `${g.teams[i.t].abbr} ${nm(g,i.t,i.id)}: ${i.games?"rest of the game + "+i.games+" more game"+(i.games>1?"s":""):{series:"rest of the series",quarter:"rest of the quarter",game:"rest of the game"}[i.kind]} (${ordinal(i.q)} ${fmtClock(i.clock)})`; }
 function injBoxHtml(g){ const a=g.injAll||[]; return a.length?`<h3>Injuries</h3>${a.map(i=>`<p class="pbp">${esc(injLine(g,i))}</p>`).join("")}`:""; }
 function lteam(g,l){ return l.team&&g.teams[l.team]?g.teams[l.team].abbr+" ":""; }
 function pbpGroups(g){
@@ -2363,12 +2464,13 @@ function pbpHtml(g){
   if(!g.log.length) return `<p class="empty">No plays yet.</p>`;
   return pbpGroups(g).map(gr=>`<div class="sec">${gr.q>4?"Overtime":ordinal(gr.q)+" quarter"}</div>`+gr.items.map(l=>`<p class="pbp${l.score?" sc2":l.sum?" sum":""}"><span class="t">${fmtClock(l.clock)}</span>${esc(lteam(g,l)+l.text)}</p>`).join("")).join("");
 }
+function dlgTop(){ const f=dlg.querySelector("form"); if(!f) return; f.tabIndex=-1; f.style.outline="none"; f.focus({preventScroll:true}); dlg.scrollTop=0; }
 function openBox(){
   dlg.innerHTML=`<form method="dialog" novalidate style="padding-top:8px">${boxHtml(G)}<div class="acts" style="align-items:center;flex-wrap:wrap"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:14px;margin-right:auto"><label style="display:flex;gap:6px;align-items:center">PDF style <select id="pdfstyle" style="font:inherit;padding:4px 6px"><option value="rich"${pdfStyle()==="rich"?" selected":""}>Formatted</option><option value="plain"${pdfStyle()==="plain"?" selected":""}>Plain text</option></select></label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pdfpbp" ${pbpPref()?"checked":""}> Include play-by-play</label></div><button type="button" class="btn" data-x="copy">Copy as text</button><button type="button" class="btn" data-x="pdf">Export PDF</button><button type="button" class="btn pri" data-x="close">Close</button></div></form>`;
   dlg.querySelector('[data-x="close"]').onclick=()=>dlg.close();
   dlg.querySelector('[data-x="copy"]').onclick=async()=>{ try{ await navigator.clipboard.writeText(boxText(G)); toast("Box score copied.",true); }catch(e){ toast("Copy was blocked. Select the text and copy it instead."); } };
   dlg.querySelector('[data-x="pdf"]').onclick=()=>{ const on=dlg.querySelector('#pdfpbp').checked, st=dlg.querySelector('#pdfstyle').value; try{ localStorage.setItem('gridiron-pdf-pbp',on?'1':'0'); localStorage.setItem('gridiron-pdf-style',st); }catch(e){} exportPdf(on,st); };
-  dlg.showModal();
+  dlg.showModal(); dlgTop();
 }
 function boxText(g){
   const A=g.teams.a,B=g.teams.b;
@@ -2675,10 +2777,10 @@ function tUpdate(T){
 const tGet=id=>TS.tourneys.find(t=>t.id===id);
 function tRoundLabel(T,p,r){
   if(p===2) return "Championship game";
-  const cnt=T.matches.filter(m=>m.pool===p&&m.round===r).length, total=T.fmt.reseed?cnt:cnt, nm=T.pools.length===2?T.poolNames[p]+" ":"";
-  const maxR=Math.max(...T.matches.filter(m=>m.pool===p).map(m=>m.round));
-  if(!T.fmt.reseed||r===maxR){ if(cnt===1) return T.pools.length===2?T.poolNames[p]+" championship":"Championship"; if(cnt===2) return nm+"semifinals"; if(cnt===4) return nm+"quarterfinals"; }
-  else { if(cnt===2) return nm+"semifinals"; if(cnt===4) return nm+"quarterfinals"; }
+  const n=T.pools[p].length, P=tPow2(n), left=Math.round(Math.log2(P))-r, nm=T.pools.length===2?T.poolNames[p]+" ":"";
+  if(left<=0) return T.pools.length===2?T.poolNames[p]+" championship":"Championship";
+  if(r===1&&P>n) return nm+"Wild Card";
+  if(left===1) return nm+"semifinals"; if(left===2) return nm+"quarterfinals";
   return nm+"round "+r;
 }
 function tBetter(T,x,y){ const sx=T.seeds[x],sy=T.seeds[y]; return sx.seed!==sy.seed?sx.seed<sy.seed:sx.pool<=sy.pool; }
@@ -2697,15 +2799,32 @@ function tAttach(tid,mid){
   persist(); tHook(); tSave(); tView(tid);
   toast(G.final?"Result recorded in "+T.name+".":"This game now counts in "+T.name+". It records itself when it ends.",true);
 }
+/* Players who still owe games: taken from the team's last tracked game. A score-only game counts as one of the missed games. */
+function tCarry(T,id){
+  let out=[];
+  T.matches.filter(m=>!m.bye&&m.w&&(m.a===id||m.b===id)).sort((x,y)=>x.round-y.round).forEach(m=>{
+    const g=T.games[m.id];
+    if(!g){ out=out.map(o=>({id:o.id,games:o.games-1})).filter(o=>o.games>0); return; }
+    const side=g.tm&&(g.tm.a===id?"a":g.tm.b===id?"b":null); if(!side) return;
+    out=(g.inj||[]).filter(i=>i.t===side&&i.games>0).map(i=>({id:i.id,games:i.games}));
+  });
+  return out;
+}
 function tStart(tid,mid,mode){
   const T=tGet(tid), m=T&&T.matches.find(x=>x.id===mid); if(!m||!m.a||!m.b||m.w) return;
   const home=tBetter(T,m.a,m.b)?m.a:m.b, away=home===m.a?m.b:m.a;
   const mk=id=>{ const d=T.defs[id]; return {name:d.name,abbr:d.abbr,color:d.color,logo:d.logo,ez:d.ez,csv:d.csv}; };
-  G=newGame(mk(away),mk(home)); G.field=null; G.tm={t:T.id,m:m.id,a:away,b:home,done:false}; HIST=[];
+  const ng=newGame(mk(away),mk(home)); ng.field=null; ng.tm={t:T.id,m:m.id,a:away,b:home,done:false};
+  const hurt=[];
+  ["a","b"].forEach(t=>tCarry(T,ng.tm[t]).forEach(x=>{ if(!ng.teams[t].players[x.id]) return;
+    (ng.inj=ng.inj||[]).push({t,id:x.id,kind:"game",games:x.games-1,q:1,drv:0}); (ng.injAll=ng.injAll||[]).push({t,id:x.id,kind:"game",games:x.games-1,q:1,clock:900,carried:true});
+    hurt.push(ng.teams[t].abbr+" "+nm(ng,t,x.id)); }));
+  setGame(ng,[]); UI.home=false;
   if(mode==="express") apply("xmode",{mode:"express"});
   persist(); render(); dlg.close();
   if(mode!=="express") openFacSetup();
   toast(`${tTeam(T,away).abbr} at ${tTeam(T,home).abbr}. The home team is on the right.`,true);
+  if(hurt.length) toast("Still injured from an earlier game: "+hurt.join(", ")+".");
 }
 function tHook(){
   const g=G; if(!g||!g.tm||!g.final||g.tm.done) return;
@@ -2851,8 +2970,9 @@ function tCard(T,m){
   if(m.tie) act=`<div class="tacts2"><span class="hint" style="margin:0">Tied. Who advances?</span><button type="button" class="btn sm" data-ta="pick" data-i="${T.id}" data-m="${m.id}" data-w="${m.a}">${esc(tTeam(T,m.a).abbr)}</button><button type="button" class="btn sm" data-ta="pick" data-i="${T.id}" data-m="${m.id}" data-w="${m.b}">${esc(tTeam(T,m.b).abbr)}</button></div>`;
   else if(m.w){ act=`<div class="tacts2">${T.games[m.id]?`<button type="button" class="btn sm" data-ta="box" data-i="${T.id}" data-m="${m.id}">Box score</button>`:`<span class="hint" style="margin:0">Score only</span>`}${m.mode==="express"?`<span class="hint" style="margin:0">Express</span>`:""}<button type="button" class="btn sm" data-ta="clear" data-i="${T.id}" data-m="${m.id}">Clear</button></div>`; }
   else if(m.a&&m.b){
-    if(TUI.start&&TUI.start.m===m.id) act=`<div class="tacts2"><span class="hint" style="margin:0">A game is already on screen. Starting this one replaces it.</span><button type="button" class="btn sm pri" data-ta="startgo" data-i="${T.id}" data-m="${m.id}" data-mode="${TUI.start.mode}">Start anyway</button><button type="button" class="btn sm" data-ta="startno">Cancel</button></div>`;
-    else act=`<div class="tacts2">${tAttachMap(T,m)?`<button type="button" class="btn sm pri" data-ta="attach" data-i="${T.id}" data-m="${m.id}">Use game in progress</button>`:""}${live?`<button type="button" class="btn sm pri" data-ta="resume">Resume game</button>`:""}<button type="button" class="btn sm${live?"":" pri"}" data-ta="start" data-i="${T.id}" data-m="${m.id}" data-mode="full">Full detail</button><button type="button" class="btn sm" data-ta="start" data-i="${T.id}" data-m="${m.id}" data-mode="express">Express</button><button type="button" class="btn sm" data-ta="score" data-i="${T.id}" data-m="${m.id}">Score only</button></div>`;
+    const kept=SHELF.find(x=>x.tm&&x.tm.t===T.id&&x.tm.m===m.id&&!x.final);
+    if(TUI.start&&TUI.start.m===m.id) act=`<div class="tacts2"><span class="hint" style="margin:0">Another game is on screen. It will be kept in Saved games.</span><button type="button" class="btn sm pri" data-ta="startgo" data-i="${T.id}" data-m="${m.id}" data-mode="${TUI.start.mode}">Start anyway</button><button type="button" class="btn sm" data-ta="startno">Cancel</button></div>`;
+    else act=`<div class="tacts2">${tAttachMap(T,m)?`<button type="button" class="btn sm pri" data-ta="attach" data-i="${T.id}" data-m="${m.id}">Use game in progress</button>`:""}${live?`<button type="button" class="btn sm pri" data-ta="resume">Resume game</button>`:""}${kept&&!live?`<button type="button" class="btn sm pri" data-ha="shres" data-i="${kept.id}">Resume saved game</button>`:""}<button type="button" class="btn sm${live?"":" pri"}" data-ta="start" data-i="${T.id}" data-m="${m.id}" data-mode="full">Full detail</button><button type="button" class="btn sm" data-ta="start" data-i="${T.id}" data-m="${m.id}" data-mode="express">Express</button><button type="button" class="btn sm" data-ta="score" data-i="${T.id}" data-m="${m.id}">Score only</button></div>`;
   }
   return `<div class="tm${m.w?" done":""}">${side(m.a,m.sa)}${side(m.b,m.sb)}${act}</div>`;
 }
@@ -2869,7 +2989,7 @@ function tPath(T,id){
 function tView(id){
   const T=tGet(id); if(!T){ tHome(); return; } TUI.view="view"; TUI.cur=id;
   const cols=p=>{ const rs=[...new Set(T.matches.filter(m=>m.pool===p).map(m=>m.round))].sort((a,b)=>a-b);
-    return `<div class="tbk">${rs.map(r=>`<div class="tcol"><div class="tct">${esc(tRoundLabel(T,p,r))}</div>${T.matches.filter(m=>m.pool===p&&m.round===r).map(m=>tCard(T,m)).join("")}</div>`).join("")}</div>`; };
+    return `<div class="tbk">${rs.map(r=>`<div class="tcol"><div class="tct">${esc(tRoundLabel(T,p,r))}</div>${T.fmt.reseed&&r===1?T.pools[p].slice(0,tPow2(T.pools[p].length)-T.pools[p].length).map(id=>tCard(T,{bye:true,a:id})).join(""):""}${T.matches.filter(m=>m.pool===p&&m.round===r).map(m=>tCard(T,m)).join("")}</div>`).join("")}</div>`; };
   const pools=T.pools.map((ids,p)=>`${T.pools.length===2?`<h3>${esc(T.poolNames[p])}</h3>`:""}${ids.length>1?cols(p):`<p class="hint">${esc(tTeam(T,ids[0]).name)} goes straight to the championship game.</p>`}`).join("");
   const fin=T.matches.find(m=>m.id==="F"), finalHtml=T.fmt.pools===2?`<h3>Championship game</h3>${fin?`<div class="tbk"><div class="tcol">${tCard(T,fin)}</div></div>`:`<p class="hint">It is set once both conferences have a champion.</p>`}`:"";
   const champ=T.champion?`<div class="tchamp">${tLogo(tTeam(T,T.champion))}<div><div class="hint" style="margin:0">Champion</div><b style="font-size:22px">${esc(tTeam(T,T.champion).name)}</b></div></div><div class="tsum"><div class="tld"><b>Path to the title</b>${tPath(T,T.champion)}</div>${tLeaders(T)}</div>`:"";
@@ -2885,6 +3005,7 @@ function tBox(tid,mid){
   const g=JSON.parse(JSON.stringify(g0)); ["a","b"].forEach(t=>{ const d=T.defs[g.tm&&g.tm[t]]; if(d) g.teams[t].logo=d.logo||""; }); TUI.boxg=g;
   const pdfSt=pdfStyle(), pbp=pbpPref();
   tShow(`${boxHtml(g)}<div class="acts" style="align-items:center;flex-wrap:wrap"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:14px;margin-right:auto"><label style="display:flex;gap:6px;align-items:center">PDF style <select id="tpst" style="font:inherit;padding:4px 6px"><option value="rich"${pdfSt==="rich"?" selected":""}>Formatted</option><option value="plain"${pdfSt==="plain"?" selected":""}>Plain text</option></select></label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="tpbp"${pbp?" checked":""}> Include play-by-play in the PDF</label></div><button type="button" class="btn" data-ta="open" data-i="${tid}">Back to the bracket</button><button type="button" class="btn" data-ta="boxcopy">Copy text</button><button type="button" class="btn pri" data-ta="boxpdf">Save PDF</button></div>`,"min(880px,96vw)");
+  dlgTop();
 }
 async function tSaveFile(kind,obj,fname){
   const data=JSON.stringify(Object.assign({app:"Gridiron game tracker",kind,version:APP_VERSION,exported:new Date().toISOString()},obj),null,1);
@@ -2964,11 +3085,48 @@ function importGame(){
   dlg.innerHTML=`<form method="dialog" novalidate><h2>Open a game file</h2>${fld("gf","Choose a saved game file",`<input type="file" id="gf" accept=".json">`)}<p class="err" role="alert"></p><div class="acts"><button type="button" class="btn" data-x="close">Cancel</button></div></form>`;
   dlg.querySelector('[data-x="close"]').onclick=()=>dlg.close();
   dlg.querySelector("#gf").onchange=async e=>{
-    try{ const d=JSON.parse(await e.target.files[0].text()); if(!d.game||d.game.v!==1||!d.game.teams) throw new Error("This is not a game file from this app."); if(d.field&&d.field.img&&d.field.id) saveUserField(d.field); G=d.game; HIST=[]; persist(); render(); dlg.close(); toast("Game opened.",true); }
+    try{ const d=JSON.parse(await e.target.files[0].text()); if(!d.game||d.game.v!==1||!d.game.teams) throw new Error("This is not a game file from this app."); if(d.field&&d.field.img&&d.field.id) saveUserField(d.field); setGame(d.game,[]); UI.home=false; render(); dlg.close(); toast("Game opened.",true); }
     catch(ex){ dlg.querySelector(".err").textContent=ex.message; }
   };
   dlg.showModal();
 }
+
+/* ---------- Saved games: every game you leave is kept here (IndexedDB, which holds far more than localStorage) ---------- */
+var SHELF=[]; const SMEM=new Map(), SHELF_MAX=30;
+let SDB=null;
+function shelfDB(){ return SDB||(SDB=new Promise((res,rej)=>{ const r=indexedDB.open("gridiron-shelf",1);
+  r.onupgradeneeded=()=>{ r.result.createObjectStore("meta",{keyPath:"id"}); r.result.createObjectStore("data",{keyPath:"id"}); };
+  r.onsuccess=()=>res(r.result); r.onerror=()=>{ SDB=null; rej(r.error); }; })); }
+function shelfTx(work){ return shelfDB().then(db=>new Promise((res,rej)=>{ const tx=db.transaction(["meta","data"],"readwrite"); const out=work(tx.objectStore("meta"),tx.objectStore("data")); tx.oncomplete=()=>res(out&&out.result); tx.onerror=tx.onabort=()=>rej(tx.error); })); }
+function shelve(){
+  if(!G||!G.log||!G.log.length) return false;
+  G.id=G.id||tNewId();
+  const meta={id:G.id,when:Date.now(),a:G.teams.a.abbr,b:G.teams.b.abbr,sa:score(G,"a"),sb:score(G,"b"),q:G.quarter,clock:G.clock,final:!!G.final,tm:G.tm?{t:G.tm.t,m:G.tm.m}:null};
+  const data={id:G.id,g:clone(G),h:HIST.slice(-60)};
+  SHELF=[meta].concat(SHELF.filter(x=>x.id!==meta.id)); const drop=SHELF.splice(SHELF_MAX);
+  SMEM.set(meta.id,data);
+  shelfTx((M,D)=>{ M.put(meta); D.put(data); drop.forEach(x=>{ M.delete(x.id); D.delete(x.id); }); }).then(()=>SMEM.delete(meta.id))
+    .catch(()=>toast("The last game could not be stored. It stays in Saved games only until you close the app; open it and use Save game file."));
+  return true;
+}
+function shelfDrop(id){ SHELF=SHELF.filter(x=>x.id!==id); SMEM.delete(id); shelfTx((M,D)=>{ M.delete(id); D.delete(id); }).catch(()=>{}); }
+/* Every way of putting another game on screen goes through here, so the one being left is kept. */
+function setGame(ng,hist){
+  if(G&&ng.id&&ng.id===G.id&&JSON.stringify(ng.log)!==JSON.stringify(G.log)) G.id=tNewId(); // an older copy of this same game: keep both
+  const kept=G&&ng.id!==G.id&&shelve();
+  G=ng; HIST=hist||[]; G.id=G.id||tNewId(); shelfDrop(G.id); persist();
+  return kept;
+}
+async function shelfResume(id){
+  let d=SMEM.get(id); if(!d){ const db=await shelfDB(); d=await new Promise((res,rej)=>{ const r=db.transaction("data").objectStore("data").get(id); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+  if(!d) throw new Error("That saved game could not be read.");
+  setGame(d.g,d.h); UI.home=false; if(dlg.open) dlg.close(); render();
+}
+function shelfLoad(){ shelfDB().then(db=>new Promise((res,rej)=>{ const r=db.transaction("meta").objectStore("meta").getAll(); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }))
+  .then(l=>{ const have=new Set(SHELF.map(x=>x.id)); SHELF=SHELF.concat(l.filter(x=>!have.has(x.id)&&(!G||x.id!==G.id))).sort((x,y)=>y.when-x.when); if(UI.home) render(); }).catch(()=>{}); }
+const shelfLine=x=>`${esc(x.a)} ${x.sa}, ${esc(x.b)} ${x.sb}`+(x.final?", final":`, ${ordinal(x.q)} quarter, ${fmtClock(x.clock)}`);
+const shelfRow=(x,del)=>{ const T=x.tm&&tGet(x.tm.t); return `<div class="hrow"><div><b>${shelfLine(x)}</b><div class="hint" style="margin:2px 0 0">${esc(new Date(x.when).toLocaleDateString([],{month:"short",day:"numeric"}))}${T?", "+esc(T.name):""}</div></div><div class="tacts"><button type="button" class="btn sm" data-ha="shres" data-i="${x.id}">${x.final?"Open":"Resume"}</button>${del===undefined?"":del===x.id?`<button type="button" class="btn sm bad" data-ha="shdelyes" data-i="${x.id}">Delete it</button><button type="button" class="btn sm" data-ha="shlist">Keep</button>`:`<button type="button" class="btn sm" data-ha="shdel" data-i="${x.id}">Delete</button>`}</div></div>`; };
+function shelfView(del){ tShow(`<h2>Saved games</h2><p class="hint">Every game you leave is kept here, newest first, up to ${SHELF_MAX}. They stay on this computer only.</p><div style="max-height:52vh;overflow:auto">${SHELF.map(x=>shelfRow(x,del||null)).join("")||`<p class="hint">No saved games yet.</p>`}</div><p class="err" role="alert"></p><div class="acts"><button type="button" class="btn pri" data-ha="close">Close</button></div>`,"min(680px,96vw)"); }
 
 /* ---------- Home screen, settings and folder saving ---------- */
 const DESK=()=>document.documentElement.classList.contains("desk");
@@ -3008,7 +3166,7 @@ async function folderList(){
 function loadGameData(d){
   if(!d||!d.game||d.game.v!==1||!d.game.teams) throw new Error("This is not a game file from this app.");
   if(d.field&&d.field.img&&d.field.id) saveUserField(d.field);
-  G=d.game; HIST=[]; persist(); UI.home=false; render();
+  setGame(d.game,[]); UI.home=false; render();
 }
 async function folderRestore(){
   const fs=await fsOk(); if(!fs) throw new Error("Folder saving is not allowed right now.");
@@ -3029,7 +3187,8 @@ function renderHome(){
     <section class="hcard"><h3>Play now</h3><p class="hint">One game, tracked play by play in Full detail or Express.</p>
       ${live?`<div class="hrow hres"><div><b>Game in progress</b><div class="hint" style="margin:2px 0 0">${hGameLine(G)}</div></div><button class="btn pri" data-ha="resume">Resume</button></div>`:""}
       ${last?`<div class="hrow"><div><b>Last game</b><div class="hint" style="margin:2px 0 0">${hGameLine(G)}</div></div><button class="btn sm" data-ha="box">Box score</button></div>`:""}
-      <div class="hbtns"><button class="btn ${live?"":"pri"}" data-ha="newgame">New game</button><button class="btn" data-ha="openfile">Open a game file</button>${SET.save?`<button class="btn" data-ha="saved">Saved games</button>`:""}</div></section>
+      ${SHELF.length?`<div class="hint" style="margin:8px 0 0">Saved games</div>${SHELF.slice(0,3).map(x=>shelfRow(x)).join("")}`:""}
+      <div class="hbtns"><button class="btn ${live?"":"pri"}" data-ha="newgame">New game</button>${SHELF.length?`<button class="btn" data-ha="shlist">All saved games (${SHELF.length})</button>`:""}<button class="btn" data-ha="openfile">Open a game file</button>${SET.save?`<button class="btn" data-ha="saved">Games in folder</button>`:""}</div></section>
     <section class="hcard"><h3>Tournaments</h3><p class="hint">Single elimination, pro-style with byes, or two conferences plus a final.</p>${tl||`<p class="hint">No tournaments yet.</p>`}
       <div class="hbtns"><button class="btn pri" data-ha="tnew">New tournament</button>${TS.tourneys.length?`<button class="btn" data-ha="tall">All tournaments (${TS.tourneys.length})</button>`:""}</div></section>
     <section class="hcard"><h3>Teams</h3><p class="hint">The team library: logos, colors and rosters, shared by every tournament.</p><p class="hint" style="margin-top:0"><b style="font-size:20px;color:var(--text)">${TS.teams.length}</b> team${TS.teams.length===1?"":"s"} saved</p>
@@ -3056,7 +3215,7 @@ function hSettings(msg){
     <p class="err" role="alert">${esc(msg||FST.err||"")}</p><div class="acts"><button type="button" class="btn pri" data-ha="close">Done</button></div>`,"min(680px,96vw)");
 }
 async function hSaved(){
-  tShow(`<h2>Saved games</h2><p class="hint">Reading the folder…</p>`,"min(680px,96vw)");
+  tShow(`<h2>Games in folder</h2><p class="hint">Reading the folder…</p>`,"min(680px,96vw)");
   try{ const names=await folderList(); HV.saved=names;
     tShow(`<h2>Saved games</h2>${names.length?names.slice(0,40).map((n,i)=>`<div class="hrow"><span>${esc(n.replace(/\.json$/i,""))}</span><button type="button" class="btn sm" data-ha="sopen" data-i="${i}">Open</button></div>`).join(""):`<p class="hint">No finished games in the folder yet.</p>`}${names.length>40?`<p class="hint">Showing the newest 40 of ${names.length}.</p>`:""}<p class="err" role="alert"></p><div class="acts"><button type="button" class="btn pri" data-ha="close">Close</button></div>`,"min(680px,96vw)");
   }catch(ex){ tShow(`<h2>Saved games</h2><p class="err" role="alert">${esc(ex.message)}</p><div class="acts"><button type="button" class="btn pri" data-ha="close">Close</button></div>`,"min(680px,96vw)"); }
@@ -3073,6 +3232,10 @@ document.addEventListener("click",async e=>{
     else if(a==="newgame") openTeams(false);
     else if(a==="openfile") importGame();
     else if(a==="saved") hSaved();
+    else if(a==="shlist") shelfView();
+    else if(a==="shres") await shelfResume(b.dataset.i);
+    else if(a==="shdel") shelfView(b.dataset.i);
+    else if(a==="shdelyes"){ shelfDrop(b.dataset.i); shelfView(); if(UI.home) renderHome(); }
     else if(a==="box"){ openBox(); }
     else if(a==="tnew") tNewForm(null);
     else if(a==="tall") tHome();
@@ -3311,6 +3474,7 @@ document.addEventListener("click",e=>{
     else if(a==="logf"){ UI.logAll=b.dataset.v==="all"; render(); }
     else if(a==="bot"){ UI.bot=b.dataset.v; render(); }
     else if(a==="play") playOpen(b.dataset.k);
+    else if(a==="edit") editPlay(+b.dataset.s);
     else if(a==="xcall") xCall(b.dataset.k);
     else if(a==="xback"){ UI.xcall=null; UI.xsub=null; render(); }
     else if(a==="xback2"){ UI.xsub=null; render(); }
@@ -3324,7 +3488,7 @@ document.addEventListener("click",e=>{
     else if(a==="coin") apply("coin",{call:b.dataset.call,res:Math.random()<.5?"H":"T"});
     else if(a==="choose") apply("choose",{choice:b.dataset.v});
     else if(a==="mode"){ G.mode=G.mode||{a:"normal",b:"normal"}; G.mode[b.dataset.t]=b.dataset.v; persist(); render(); }
-    else if(a==="to") apply("timeout",{team:b.dataset.t});
+    else if(a==="to"){ const n=G.teams[b.dataset.t].name; if(apply("timeout",{team:b.dataset.t})) toast(`Timeout, ${n}. Use Undo if that was a mistake.`,true); }
     else if(a==="injret") apply("injret",{i:+b.dataset.i});
     else if(a==="facflip") facFlip();
     else if(a==="facaud") facFlip({aud:true});
@@ -3336,7 +3500,7 @@ document.addEventListener("click",e=>{
     else if(a==="export") exportGame();
     else if(a==="import") importGame();
     else if(a==="ot") apply("ot",{});
-    else if(a==="endtie"){ const c=clone(G); c.final=true; c.pending="final"; addLog(c,"Final (tie)."); HIST.push(snapG(G)); G=c; persist(); render(); }
+    else if(a==="endtie"){ const c=clone(G); c.final=true; c.pending="final"; c.act=null; addLog(c,"Final (tie)."); HIST.push(snapG(G)); G=c; persist(); render(); }
     else if(a==="newgame") openTeams(false);
     else if(a==="tourneys") tHome();
     else if(a==="tback"&&G.tm) tView(G.tm.t);
@@ -3391,6 +3555,7 @@ document.addEventListener("keydown",e=>{
 
 /* ---------- Boot ---------- */
 const had=load(); if(!had){ G=newGame(DEMO.a,DEMO.b); }
+shelfLoad();
 let autoFieldMsg=false;
 if(had&&G.field===undefined){ const ab=[G.teams.a.abbr,G.teams.b.abbr]; if(ab.includes("SF")&&ab.includes("MIA")){ G.field={id:"ss84",left:G.teams.a.abbr==="SF"?"a":"b"}; persist(); autoFieldMsg=true; } }
 UI.home=true; render();
